@@ -1,6 +1,10 @@
 ///|
 fn provider_cli_commands() -> Array[CliCommandSpec] {
   [
+    { id: "preview_curl", patterns: ["provider curl"] },
+    { id: "preview_postman", patterns: ["provider postman"] },
+    { id: "preview_har", patterns: ["provider har"] },
+    { id: "preview_openapi", patterns: ["provider openapi"] },
     { id: "get_providers", patterns: ["provider list"] },
     { id: "get_current_provider", patterns: ["provider current"] },
     { id: "add_provider", patterns: ["provider add"] },
@@ -86,6 +90,10 @@ async fn run_provider_cli_command(
   args : Array[String],
 ) -> Unit {
   match command_id {
+    "preview_curl" => preview_curl(args)
+    "preview_postman" => preview_postman(args)
+    "preview_har" => preview_har(args)
+    "preview_openapi" => preview_openapi(args)
     "get_providers" => check_providers(args)
     "get_current_provider" => check_current_provider(args)
     "add_provider" => add_provider(args)

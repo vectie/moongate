@@ -10,7 +10,10 @@ fn ProxyService::register_inference_routes(
   logger : @pino.Logger,
 ) -> Unit {
   let media = match @env.get_env_var("MOONGATE_LUNANEXA_MEDIA_ORIGIN") {
-    Some(origin) => try Some(@media_gateway.MediaGateway::new(origin)) catch { _ => None }
+    Some(origin) =>
+      Some(@media_gateway.MediaGateway::new(origin)) catch {
+        _ => None
+      }
     None => None
   }
   for verb in [@httpx.Method::Post, Get, Delete] {
@@ -211,6 +214,9 @@ fn ProxyService::register_management_routes(
   })
   router.add_handler(Get, "/providers", (r, w) => {
     self.handle_get_providers(r, w)
+  })
+  router.add_handler(Get, "/providers/models", (r, w) => {
+    self.handle_saved_provider_models(r, w)
   })
   router.add_handler(Get, "/providers/current", (r, w) => {
     self.handle_get_current_provider(r, w)
