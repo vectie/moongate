@@ -59,10 +59,7 @@ pub async fn Server::serve(self : Server, handler : Handler) -> Unit {
   self.server.run_forever(
     (rh, rb, w) => {
       let method_ = Method::from_async_http(rh.meth)
-      let headers : Map[String, String] = Map([])
-      for k, v in rh.headers {
-        headers[k.0] = v
-      }
+      let headers = normalized_request_headers(rh.headers)
       let r : RequestReader = {
         body: rb,
         method_,
@@ -78,4 +75,17 @@ pub async fn Server::serve(self : Server, handler : Handler) -> Unit {
     },
     allow_failure=true,
   )
+}
+
+///|
+// async/http preserves header spelling inside its case-insensitive key. httpx's
+// public String-keyed map continues to promise lowercase names to handlers.
+fn normalized_request_headers(
+  source : Map[@http.CaseInsensitiveString, String],
+) -> Map[String, String] {
+  let headers : Map[String, String] = Map([])
+  for key, value in source {
+    headers[key.0.to_lower()] = value
+  }
+  headers
 }

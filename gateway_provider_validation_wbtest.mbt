@@ -170,7 +170,10 @@ async test "transient provider validation authenticates and checks one catalog w
       let url = "http://127.0.0.1:\{server.port()}/providers/validate-connection"
       let upstream_base = "http://127.0.0.1:\{upstream.port()}"
       let headers = Map([
-        (@http.CaseInsensitiveString("x-moongate-control-token"), "fixture-control"),
+        (
+          @http.CaseInsensitiveString("x-moongate-control-token"),
+          "fixture-control",
+        ),
       ])
       let (unauthorized, _) = @http.post(
         url,

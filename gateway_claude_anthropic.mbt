@@ -365,7 +365,9 @@ async fn ProxyService::forward_non_streaming_claude_compatible_request(
       if response_code is (200..<=299) {
         let parsed = match
           parse_claude_compatible_non_stream_body_with_diagnostics(
-            api_format, final_response_body, from_ci_headers(final_response_headers),
+            api_format,
+            final_response_body,
+            from_ci_headers(final_response_headers),
           ) {
           Ok(parsed) => parsed
           Err(message) => {

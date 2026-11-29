@@ -64,7 +64,10 @@ async test "managed media forwards scoped auth once without cookies control toke
       (@http.CaseInsensitiveString("idempotency-key"), "request-fixture"),
       (@http.CaseInsensitiveString("content-type"), "application/json"),
       (@http.CaseInsensitiveString("cookie"), "private-cookie"),
-      (@http.CaseInsensitiveString("x-moongate-control-token"), "private-control"),
+      (
+        @http.CaseInsensitiveString("x-moongate-control-token"),
+        "private-control",
+      ),
       (@http.CaseInsensitiveString("x-forwarded-host"), "evil"),
     ])
     let (reply, _) = @http.post(origin + "/v1/videos", "{}", headers~)

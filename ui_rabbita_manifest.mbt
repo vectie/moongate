@@ -7,10 +7,7 @@ pub fn moongate_rabbita_document_html(
   @html.html(lang="en", [
     @html.head([
       @html.meta(charset="utf-8"),
-      @html.meta(
-        name="viewport",
-        content="width=device-width, initial-scale=1",
-      ),
+      @html.meta(name="viewport", content="width=device-width, initial-scale=1"),
       @html.title("MoonGate"),
     ]),
     @html.body([moongate_rabbita_shell_view(api_base~)]),

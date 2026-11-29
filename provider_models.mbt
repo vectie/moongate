@@ -89,9 +89,9 @@ pub async fn fetch_models(
     }
     let headers = model_fetch_headers(api_key, user_agent)
     let client = @http.Client::Client(
-    target.origin,
-    headers=to_ci_headers(headers),
-  )
+      target.origin,
+      headers=to_ci_headers(headers),
+    )
     defer client.close()
     let response = client.get(target.path) catch {
       err => return Err("Request failed: \{err}")

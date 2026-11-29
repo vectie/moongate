@@ -14,10 +14,10 @@ description = "MoonBit-native local proxy and usage statistics gateway for the M
 
 import {
   "moonbitlang/async@0.22.11",
-  "moonbitlang/x@0.5.5",
+  "moonbitlang/x@0.5.9",
   "moonbitlang/regexp@0.3.7",
-  "vectie/moonlib@0.1.23",
-  "vectie/lepusa@0.1.4",
+  "vectie/moonlib@0.1.24",
+  "vectie/lepusa@0.1.7",
   "moonbit-community/rabbita@0.17.2",
 }
 

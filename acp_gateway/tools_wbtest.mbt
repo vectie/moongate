@@ -161,7 +161,10 @@ async test "ACP caller tool result resumes the original live process and session
   with_bridge(bridge, base => {
     let body = tool_request()
     let headers : Map[@http.CaseInsensitiveString, String] = Map::from_array([
-      (@http.CaseInsensitiveString("authorization"), "Bearer local-fixture-token"),
+      (
+        @http.CaseInsensitiveString("authorization"),
+        "Bearer local-fixture-token",
+      ),
       (@http.CaseInsensitiveString("content-type"), "application/json"),
     ])
     let (first, data) = @http.post(

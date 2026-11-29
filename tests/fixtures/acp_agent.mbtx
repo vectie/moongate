@@ -1,10 +1,12 @@
+----
 import {
-  "moonbitlang/async@0.19.4",
-  "moonbitlang/async@0.19.4/stdio",
-  "moonbitlang/async@0.19.4/http",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/stdio",
+  "moonbitlang/async@0.22.11/http",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
 }
+----
 
 // A deterministic protocol fixture, not a real provider or credential flow.
 async fn emit(value : Json) -> Unit {
@@ -33,7 +35,7 @@ async fn main {
       }
       "session/new" => {
         if mode == "caller-tools" || mode == "caller-tools-reuse" {
-          guard input is { "params": { "mcpServers": [{ "name": "moongate_client", "args": ["acp", "tool-relay", "--url", String(url)], "env": [{ "name": "MOONGATE_MCP_TOKEN", "value": String(token) }], .. }], .. }, .. } else { fail("Missing caller tool relay") }
+          guard input is { "params": { "mcpServers": [{ "name": "moongate_client", "args": ["acp", "tool-relay", "--url", String(url)], "env": [{ "name": "MOONGATE_MCP_TOKEN", "value": String(token), .. }], .. }], .. }, .. } else { fail("Missing caller tool relay") }
           relay_url = url
           relay_token = token
         }
