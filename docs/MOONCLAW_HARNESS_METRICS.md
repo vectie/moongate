@@ -7,7 +7,7 @@ execution.
 
 MoonGate remains the source of truth for provider traffic and aggregate usage.
 MoonClaw remains the source of truth for the shape of an agent round. Join the
-two with the existing request/session correlation evidence; do not copy raw
+two with the existing request/session correlation evidence. Do not copy raw
 session IDs, prompts, paths, or tool arguments into Prometheus labels.
 
 MoonGate accepts one additive `POST /usage/planner-metrics` observation at a
@@ -73,7 +73,7 @@ Projection accounting additionally exposes
 `moongate_planner_tools_total`. Cost-oriented cohort analysis uses
 `moongate_planner_total_tokens_total`, fresh-input/cache counters, and the sum
 of per-round `cache_read_ratio_ppm` divided by the round count. These are
-diagnostic aggregates; provider usage logs remain authoritative for billing.
+diagnostic aggregates. Provider usage logs remain authoritative for billing.
 
 ## Responses compatibility route
 
@@ -82,7 +82,7 @@ transport experiment. The route is unavailable unless
 `MOONGATE_OPENCLAW_RESPONSES_ENABLED` is explicitly truthy. MoonClaw accepts
 this route only from a loopback MoonGate base URL and independently keeps its
 Responses transport off unless `payload.planner_responses_transport` is true.
-Provider-side response storage remains forced off; the transport does not
+Provider-side response storage remains forced off. The transport does not
 infer upstream retention authority. Chat Completions fallback is separate and
 off by default so transport failures
 cannot silently change the experiment cohort.
@@ -96,7 +96,7 @@ becomes eligible only when the explicit trial flag is set, the preceding
 planner transcript has at least 96 messages by default, and the caller supplies
 `planner_context_window_tokens` showing at least 75% measured context pressure
 by default. Unknown model windows remain ineligible. It records message,
-character, estimated-token, and pressure diagnostics for offline evaluation; it
+character, estimated-token, and pressure diagnostics for offline evaluation. It
 does not add a model call or replace the deterministic transcript during the
 initial trial.
 
@@ -109,7 +109,7 @@ MoonGate's `/metrics` endpoint intentionally exposes low-cardinality aggregate
 counters and gauges. Prompt text, tool arguments, file paths, model-authored
 content, session identifiers, and individual tool names must not become metric
 labels. Detailed planner observations belong in bounded MoonClaw session or
-benchmark artifacts; MoonGate request logs retain only their existing redacted
+benchmark artifacts. MoonGate request logs retain only their existing redacted
 correlation and accounting fields. Each untrusted additive numeric sample is
 clamped to 1,000,000,000 and negative values become zero, preventing one
 malformed observation from overflowing or permanently poisoning aggregates.

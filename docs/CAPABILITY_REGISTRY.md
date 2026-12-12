@@ -20,7 +20,7 @@ resolution returns `moonsuite.capability-resolution.v1`.
 
 MoonGate reads `.moonsuite/product-registry.json` using
 `moonsuite-product-registry.v1`. Inventory answers which products are
-configured; it does not answer which tools can run.
+configured. It does not answer which tools can run.
 
 An inventory product may provide:
 
@@ -36,8 +36,8 @@ An inventory product may provide:
 `capability_catalog_path` consumes the canonical compiled
 `moonflow.capability-catalog.v1`. MoonFlow owns compilation from:
 
-1. product-owned `pack.json`;
-2. host-owned `moonflow.adapter-declaration.v1`;
+1. product-owned `pack.json`.
+2. host-owned `moonflow.adapter-declaration.v1`.
 3. expiring `moonflow.adapter-health.v1`.
 
 This is the translation boundary: MoonGate does not invent another adapter
@@ -77,23 +77,23 @@ MoonFlow health attestation and recompiles the catalog.
 
 An operation becomes executable only when:
 
-- the inventory identity is canonical and unambiguous;
-- pack and inventory product IDs agree;
-- the tool owner is the pack product;
-- pack and operation versions are explicit or deterministically inherited;
+- the inventory identity is canonical and unambiguous.
+- pack and inventory product IDs agree.
+- the tool owner is the pack product.
+- pack and operation versions are explicit or deterministically inherited.
 - input and output schemas resolve to valid versioned JSON documents inside the
-  pack or suite root;
-- authority is a canonical generic MoonSuite authority class;
+  pack or suite root.
+- authority is a canonical generic MoonSuite authority class.
 - a MoonGate boundary defines the product-wide maximum claim ceiling, while
-  the compiled adapter operation supplies its exact claim ceiling;
+  the compiled adapter operation supplies its exact claim ceiling.
 - a service endpoint or `moonflow.adapter.v2` binding publishes the exact
-  operation;
-- installed manifest and runtime operation/schema versions agree;
+  operation.
+- installed manifest and runtime operation/schema versions agree.
 - the runtime is ready and reconciliation is supported.
 
 Findings are machine-readable and include stable codes, severity, product,
 operation, path, message and evidence references. MoonFlow and MoonDesk should
-fail closed when resolution returns `executable: false`; they must not guess a
+fail closed when resolution returns `executable: false`. They must not guess a
 similar operation.
 
 Static MoonGate boundary rows are reserved for suite products whose authority
@@ -103,15 +103,15 @@ from a conformant compiled `moonflow.capability-catalog.v1`. The catalog remains
 operation-specific, and it cannot turn repository names, descriptive
 capabilities or canvas labels into operations.
 
-MoonBook owns `bookkeeper.outcome.close` and `wiki.requirements.prepare`;
+MoonBook owns `bookkeeper.outcome.close` and `wiki.requirements.prepare`.
 MoonWiki is only the latter functionality label. MoonClaw owns
-`agent.goal.execute`; MoonCode is only a MoonClaw role/configuration. Neither
+`agent.goal.execute`. MoonCode is only a MoonClaw role/configuration. Neither
 label creates a product boundary or another runtime.
 
 MoonBook's product boundary permits `accepted-knowledge`, but only
 `bookkeeper.outcome.close` may record that class after an already-bound named
 review. `wiki.requirements.prepare` remains a review-pending
-`digital-artifact`; preparing a requirements packet never accepts it as book
+`digital-artifact`. Preparing a requirements packet never accepts it as book
 truth. MoonClaw's `agent.goal.execute` is capped at `digital-artifact` and
 cannot accept its own result as knowledge.
 

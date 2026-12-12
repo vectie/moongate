@@ -22,16 +22,16 @@
 - [Responsibility and testability](RESPONSIBILITY_AND_TESTABILITY.md)
 - [UI-to-UI use cases](qualification/UI_TO_UI_USE_CASES.md)
 
-- [Product contract](PRODUCT_CONTRACT.md) — current maturity, security and
+- [Product contract](PRODUCT_CONTRACT.md): current maturity, security and
   release gates.
-- [Technical identity migration](MOONGATE_TECHNICAL_MIGRATION.md) — retiring
+- [Technical identity migration](MOONGATE_TECHNICAL_MIGRATION.md): retiring
   MoonStat state safely.
-- [Executable capability projection](CAPABILITY_REGISTRY.md) — authoritative
+- [Executable capability projection](CAPABILITY_REGISTRY.md): authoritative
   inventory, manifest, adapter-health and exact-operation resolution.
-- [Lepusa release handover](LEPUSA_APP_RELEASE_HANDOVER.md) — application
+- [Lepusa release handover](LEPUSA_APP_RELEASE_HANDOVER.md): application
   packaging boundary.
-- [UI guide](UI_GUIDE.md) — operator interface.
-- [Root README](../README.mbt.md) and [`PLAN.md`](../PLAN.md) — runtime details
+- [UI guide](UI_GUIDE.md): operator interface.
+- [Root README](../README.mbt.md) and [`PLAN.md`](../PLAN.md): runtime details
   and ordered validation work.
 
 ## Saved Ollama response captures
@@ -59,7 +59,7 @@ unverified commentary and are not automatically redacted.
 Use [Combine saved investigations](RETAINED_REQUEST_EXPLORER.md#combine-saved-investigations-without-replacing-current-work)
 to add another local review to the current Requests collection with exact-ID
 conflict checks and preserved operator notes. Confirm the common request-ID
-namespace yourself; imported content remains unverified.
+namespace yourself. Imported content remains unverified.
 
 ## Focus a request handoff
 

@@ -7,8 +7,8 @@ data-consistency checks that packaging alone cannot prove.
 
 Use this document for the next Moon app. Replace every value inside angle
 brackets. Never copy MoonGate-specific backend behavior into Lepusa: Lepusa is
-the general desktop shell, lifecycle, bridge, bundling, and packaging layer;
-the application owns its domain behavior.
+the general desktop shell, lifecycle, bridge, bundling, and packaging layer.
+The application owns its domain behavior.
 
 ## Definition of done
 
@@ -21,7 +21,7 @@ A launch is ready only when all of these are true:
   rounded macOS `.icns` icon.
 - Every page, button, link, form, empty state, loading state, error state, and
   narrow layout has been exercised through the actual UI.
-- Labels explain what the user can do; a guide explains every page and every
+- Labels explain what the user can do. A guide explains every page and every
   unfamiliar phrase.
 - Displayed counts, active selections, provider health, saved credentials,
   deletion, ordering, and cross-page data agree with the backend after refresh
@@ -35,8 +35,8 @@ A launch is ready only when all of these are true:
 - An app copied from the DMG launches, reaches its readiness endpoint, keeps
   user data outside the app bundle, and remains code-signature-valid after
   first launch.
-- The intended commit is on the intended GitHub branch; the tag points to that
-  same commit; the DMG and checksum are present on the GitHub release.
+- The intended commit is on the intended GitHub branch. The tag points to that
+  same commit. The DMG and checksum are present on the GitHub release.
 - No API key, OAuth token, credential cache, private configuration, or secret
   test fixture appears in source control, logs, screenshots, templates, the
   app bundle, or release notes.
@@ -52,11 +52,11 @@ For an experienced maintainer, the whole flow is:
 3. Run Lepusa `publish-plan` and strict `verify`.
 4. Exercise every page and action through the UI at normal and narrow widths.
 5. Trace create/edit/activate/delete and all summary counts through refresh and
-   restart; run two real provider/integration paths.
+   restart. Run two real provider/integration paths.
 6. Run `moon info`, `moon fmt`, strict native check, full native tests, and
    affected adapter suites.
 7. Release-build both the app and Lepusa runtime with the chosen deployment
-   target; inspect both with `vtool`.
+   target. Inspect both with `vtool`.
 8. Materialize the bundle, release plan, package plan, DMG, and install-smoke
    plan.
 9. Mount the DMG, copy the app out, launch it, check readiness, user-data
@@ -72,19 +72,19 @@ The remaining sections define each gate and its failure conditions.
 
 The app repository owns:
 
-- domain behavior and localhost service;
-- UI pages and application terminology;
-- provider templates and integrations;
-- application storage and migrations;
-- app-specific tests and documentation;
+- domain behavior and localhost service.
+- UI pages and application terminology.
+- provider templates and integrations.
+- application storage and migrations.
+- app-specific tests and documentation.
 - `lepusa.json` and bundled resources.
 
 Lepusa owns only general desktop concerns:
 
-- native window and system WebView lifecycle;
-- localhost-service supervision and readiness waiting;
-- bridge, plugin, and capability enforcement;
-- bundle manifests and resource copying;
+- native window and system WebView lifecycle.
+- localhost-service supervision and readiness waiting.
+- bridge, plugin, and capability enforcement.
+- bundle manifests and resource copying.
 - platform packaging, signing, notarization hooks, and install-smoke plans.
 
 Rabbita owns the reusable UI/runtime vocabulary used by the application. Keep
@@ -192,15 +192,15 @@ shape like this:
 
 Grant only plugins and permissions the app uses. Confirm that:
 
-- the service command names the bundled path, not a developer-machine path;
-- the readiness endpoint returns success only when the service is usable;
-- the initial path is a real UI page, not JSON, logs, or Prometheus text;
-- every resource source exists after a release build;
-- `devtools` is disabled for a public release unless intentionally required;
+- the service command names the bundled path, not a developer-machine path.
+- the readiness endpoint returns success only when the service is usable.
+- the initial path is a real UI page, not JSON, logs, or Prometheus text.
+- every resource source exists after a release build.
+- `devtools` is disabled for a public release unless intentionally required.
 - the identifier is stable, because it controls macOS identity and app-data
   placement.
 - the manifest version, release title, artifact name, and tag describe the same
-  version; update them together.
+  version. Update them together.
 
 Run Lepusa's non-writing plan early:
 
@@ -227,18 +227,18 @@ Keep three distinct assets when appropriate:
    and subtle shadow.
 3. The generated `.icns` referenced by `lepusa.json`.
 
-Do not simply stretch the canonical SVG edge-to-edge. macOS expects visual
+Do not stretch the canonical SVG edge-to-edge. macOS expects visual
 padding and a rounded icon silhouette. The artwork itself should contain the
-rounded background; Finder should not be expected to crop a square image for
+rounded background. Finder should not be expected to crop a square image for
 the app.
 
 Recommended visual checks:
 
-- the outer artwork is inset by roughly 6–10% of the canvas;
-- the corner radius is visually consistent with current macOS icons;
-- important marks remain inside the safe area at 16×16;
-- transparency exists outside the icon silhouette;
-- the icon is recognizable in Finder, the Dock, the title bar, and the DMG;
+- the outer artwork is inset by roughly 6–10% of the canvas.
+- the corner radius is visually consistent with current macOS icons.
+- important marks remain inside the safe area at 16×16.
+- transparency exists outside the icon silhouette.
+- the icon is recognizable in Finder, the Dock, the title bar, and the DMG.
 - the web logo and app icon clearly belong to the same product.
 
 One repeatable macOS conversion flow is:
@@ -283,18 +283,18 @@ correct.
 
 Every released app should contain both:
 
-- an in-app **Guide** reachable from the main navigation; and
+- an in-app **Guide** reachable from the main navigation, and
 - a repository document such as `docs/UI_GUIDE.md`.
 
 For every page, document:
 
-- the question the page answers;
-- the normal first action;
-- what each metric or status means;
-- what changes when a button succeeds;
-- which controls are advanced and when they are useful;
-- where data comes from and how fresh it is;
-- what an empty state means;
+- the question the page answers.
+- the normal first action.
+- what each metric or status means.
+- what changes when a button succeeds.
+- which controls are advanced and when they are useful.
+- where data comes from and how fresh it is.
+- what an empty state means.
 - how to recover from an error.
 
 Avoid internal nouns when a user-facing phrase exists. For example, “Detected
@@ -328,10 +328,10 @@ For every page:
 2. Confirm exactly one page and one navigation item are active.
 3. Click every button, link, row action, menu, tab, disclosure, and card.
 4. Confirm success feedback describes what actually changed.
-5. Trigger validation and service errors deliberately; confirm the UI remains
+5. Trigger validation and service errors deliberately. Confirm the UI remains
    usable and explains recovery.
 6. Use browser Back and Forward after internal navigation.
-7. Refresh the page and restart the service; confirm saved state returns.
+7. Refresh the page and restart the service. Confirm saved state returns.
 8. Test a narrow desktop viewport, currently 720×900, and confirm there is no
    document-level horizontal overflow.
 9. Capture screenshots of the primary page, guide, and narrow layout.
@@ -339,21 +339,21 @@ For every page:
 
 For every form:
 
-- test create, cancel, edit, save, and delete;
-- test blank, malformed, duplicate, and valid values;
-- confirm keyboard focus and disabled/loading states;
-- click Save twice and confirm idempotent behavior;
-- verify secrets persist without being returned to the UI;
+- test create, cancel, edit, save, and delete.
+- test blank, malformed, duplicate, and valid values.
+- confirm keyboard focus and disabled/loading states.
+- click Save twice and confirm idempotent behavior.
+- verify secrets persist without being returned to the UI.
 - confirm a destructive action disappears from every relevant page after a
-  re-fetch, not merely from the current DOM.
+  re-fetch, never from the current DOM alone.
 
 For every displayed value:
 
-- identify its source endpoint or stored record;
-- compare the UI value with the backend response;
-- define whether it is live, cached, estimated, or historical;
-- check singular/plural and zero-state wording;
-- check sorting and tie-breaking are deterministic;
+- identify its source endpoint or stored record.
+- compare the UI value with the backend response.
+- define whether it is live, cached, estimated, or historical.
+- check singular/plural and zero-state wording.
+- check sorting and tie-breaking are deterministic.
 - ensure a summary count is derived from the same records shown in its detail
   list.
 
@@ -366,7 +366,7 @@ pages that consume it.
 Apps that configure external providers require additional invariants:
 
 - The provider count includes saved providers only, not built-in templates.
-- Lists have a deterministic product-relevant order; priority products appear
+- Lists have a deterministic product-relevant order. Priority products appear
   first when the product direction requires it.
 - The active provider is visibly marked and agrees with routing and overview.
 - Editing shows that a credential is stored without returning the secret.
@@ -407,22 +407,22 @@ saved record
   -> persisted state after restart
 ```
 
-Test these transitions, not just the final snapshots:
+Test these transitions alongside the final snapshots:
 
-- zero records → create one → edit it → activate it → delete it;
-- healthy → failed live test → recovered live test;
-- inactive route → active route → fallback route;
-- no usage → one request → filtered usage → restart;
-- extension/app absent → detected → configured → unavailable;
+- zero records → create one → edit it → activate it → delete it.
+- healthy → failed live test → recovered live test.
+- inactive route → active route → fallback route.
+- no usage → one request → filtered usage → restart.
+- extension/app absent → detected → configured → unavailable.
 - loading → success, loading → empty, and loading → error.
 
-If different pages disagree, fix the ownership or refresh path rather than
+If different pages disagree, fix the ownership or refresh path instead of
 patching the visible number. Prefer a single canonical backend record and
 explicit re-fetch after mutations.
 
 ## 9. Protect secrets and app data
 
-The UI may return metadata such as `credentialStored: true`; it must not return
+The UI may return metadata such as `credentialStored: true`. It must not return
 the stored credential. Provider-template JSON must never contain a real key.
 Search before committing and before packaging:
 
@@ -437,7 +437,7 @@ Never print a full known secret merely to prove that it is absent.
 The packaged launcher sets `LEPUSA_APP_DATA_DIR`. App storage code must honor
 that location, or another deliberate user-data directory, before falling back
 to the current working directory. The packaged working directory may be inside
-`Product.app/Contents/Resources`; writing there breaks the code signature and
+`Product.app/Contents/Resources`. Writing there breaks the code signature and
 can strand credentials inside the app bundle.
 
 After first launch, verify both conditions:
@@ -470,7 +470,7 @@ normally not change the public MoonBit API.
 Run every supported suite/adapter contract affected by the app. If strict mode
 fails only because an adjacent repository has existing warnings in a vendored
 dependency, rerun without `--deny-warn` to prove the relevant tests pass and
-report the strict-mode exception precisely; do not silently call the entire
+report the strict-mode exception precisely. Do not silently call the entire
 gate green.
 
 ## 11. Build for the intended macOS floor
@@ -627,7 +627,7 @@ git remote -v
 ```
 
 Stage explicit paths when the tree contains mixed work. Use a terse commit that
-describes the outcome. Push to the actual GitHub remote; in some workspaces
+describes the outcome. Push to the actual GitHub remote. In some workspaces
 `origin` is Gitee and the GitHub remote is named `github`.
 
 ```sh
@@ -683,13 +683,13 @@ published GitHub flag matches the release's intended stability.
 
 Release notes should state:
 
-- user-visible changes;
-- important data or security fixes;
-- UI and integration tests performed;
-- MoonBit and adapter test totals;
-- minimum macOS and architecture;
-- signing/notarization status;
-- first-launch instructions when ad-hoc signed;
+- user-visible changes.
+- important data or security fixes.
+- UI and integration tests performed.
+- MoonBit and adapter test totals.
+- minimum macOS and architecture.
+- signing/notarization status.
+- first-launch instructions when ad-hoc signed.
 - known limitations, without hiding them behind “preview.”
 
 Audit the published release:
@@ -707,15 +707,15 @@ name, and GitHub-reported digest agree with the local artifact.
 
 Keep these release records:
 
-- commit hash and tag;
-- release URL and direct artifact URL;
-- SHA-256 checksum;
-- MoonBit and adapter test totals;
-- real integration results with secrets removed;
-- screenshots of primary, guide, and narrow layouts;
-- minimum-version output for both binaries;
-- pre- and post-launch signature verification;
-- packaged health response;
+- commit hash and tag.
+- release URL and direct artifact URL.
+- SHA-256 checksum.
+- MoonBit and adapter test totals.
+- real integration results with secrets removed.
+- screenshots of primary, guide, and narrow layouts.
+- minimum-version output for both binaries.
+- pre- and post-launch signature verification.
+- packaged health response.
 - signing/notarization status.
 
 Detach mounted images before cleanup. Remove only exact, validated temporary

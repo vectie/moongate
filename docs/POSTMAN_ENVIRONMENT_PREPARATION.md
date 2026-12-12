@@ -23,8 +23,8 @@ node postman_prepare/prepare.cjs \
 `inspect` is the default. Its JSON contains the exact environment name, input
 SHA-256 hashes and byte lengths, binding eligibility, applicable and shadowed
 request numbers, effective variable sources, unresolved and sensitive names,
-and explicit precedence. It writes no files. Values are hidden by default;
-add `--show-values` to inspect eligible literal environment values locally.
+and explicit precedence. It writes no files. Values are hidden by default.
+Add `--show-values` to inspect eligible literal environment values locally.
 Treat that output as private. `--show-values` is unavailable in preparation, so
 unselected environment values do not enter the provenance report.
 
@@ -42,7 +42,7 @@ node postman_prepare/prepare.cjs prepare \
 
 The example's `model` environment binding is entirely shadowed by the Chat
 folder variable and cannot be selected. `apiToken` is sensitive and cannot be
-selected. Preparation checks the environment's name exactly; it never chooses
+selected. Preparation checks the environment's name exactly. It never chooses
 an environment by a convenient filename or loads several environments at once.
 
 The new private bundle contains:
@@ -54,8 +54,8 @@ The new private bundle contains:
 
 The original paths are untouched. Existing files, directories and symlinks at
 `--out-dir` are rejected. Files are created exclusively with mode 0600 inside a
-0700 directory. The receipt is written last; a directory without the receipt is
-incomplete. A failed write can leave a partial directory; inspect it and choose
+0700 directory. The receipt is written last. A directory without the receipt is
+incomplete. A failed write can leave a partial directory. Inspect it and choose
 a new output path. The tool does not delete or overwrite it.
 
 The bundle deliberately retains the original bytes, which may include secrets
@@ -97,7 +97,7 @@ From closest to broadest, effective values are:
 This is MoonGate preparation precedence, not a claim to reproduce every Postman
 runtime scope. A selected binding replaces every same-name collection entry at
 the root. Closer item/folder/URL values remain local. An unsafe closer value
-continues to shadow the environment and becomes an empty manual default; the
+continues to shadow the environment and becomes an empty manual default. The
 tool never falls back to a broader value. Disabled closer entries do not shadow.
 Duplicate collection/local variables retain the native last-enabled-entry rule.
 
@@ -112,7 +112,7 @@ Only nonempty, single-line string/number/boolean literals can be selected.
 Dynamic names (`$...`), nested placeholders, control characters, secret-typed
 values, sensitive names and recognizable URL-embedded credentials are blocked.
 Malformed/unclosed placeholders and placeholder names containing braces are
-rejected before output; use `{{name}}` with a nonempty brace-free name. Ordinary
+rejected before output. Use `{{name}}` with a nonempty brace-free name. Ordinary
 JSON braces outside placeholders remain literal. No value is interpolated
 recursively, and request placeholders remain intact for
 the existing native converter's request-local declarations. Missing bindings
@@ -121,26 +121,26 @@ remain unresolved. The native converter renders their defaults as `REPLACE_ME`.
 Preparation retains supported request names, order, methods, raw URLs, query
 arrays, headers, raw bodies, and safe scope defaults. Structured query arrays
 win over raw query strings, keep enabled entry order and repeated keys, and are
-not URL-encoded by this tool; the native converter encodes them later. Fragments,
+not URL-encoded by this tool. The native converter encodes them later. Fragments,
 saved responses, unrecognized metadata, disabled fields and unsupported body
 contents are omitted. Unsupported body mode labels remain for native warnings.
 
 Authentication helper types are retained for manual-setup warnings, with all
 helper values removed. Explicit auth objects with missing, empty or non-string
 types remain empty objects, preserving the native converter's suppression of
-inherited auth. An absent or null auth field continues to inherit; `noauth`
-remains explicit. Sensitive headers/query values are withheld;
-cookie/transport headers are omitted. Script code is removed; inert empty script
+inherited auth. An absent or null auth field continues to inherit. `noauth`
+remains explicit. Sensitive headers/query values are withheld.
+Cookie/transport headers are omitted. Script code is removed. Inert empty script
 markers retain the native converter's inherited-script warning. No script is
 evaluated. Unsafe known variable defaults become empty, preserving their scope.
 
 This is **not complete redaction**. Ordinary variable literals, names, URL paths,
 query values, headers and raw body text may contain private data. Sensitive-name
 heuristics can also block innocuous names (for example names containing `key`).
-Sanitize source exports and review outputs; neither inspection nor preparation is
+Sanitize source exports and review outputs. Neither inspection nor preparation is
 a general secret scanner, complete Postman validator or Postman runtime.
 
-Both inputs are bounded to 4 MiB; collections additionally have the native
+Both inputs are bounded to 4 MiB. Collections additionally have the native
 2,000-item / 32-folder-level limits, and environments have at most 2,000 entries.
 Preparation validates all requests and produces at most a 4 MiB collection. It
 supports the two standard Collection v2.1 schema URLs already accepted by the

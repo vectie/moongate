@@ -20,7 +20,7 @@ The native `cmd/review_costs` companion takes the same options without the
 `usage review-costs` prefix. Both call the same native library. Inputs are file
 paths, never private content in process arguments. Never redirect over an input:
 shell redirection truncates its output before the command runs. A nonzero exit
-means no valid result; failed commands emit no partial JSON/CSV on stdout.
+means no valid result. Failed commands emit no partial JSON/CSV on stdout.
 
 The example selects four of six local requests and four of six provider cost
 results. November 1 has USD 1.50 in local estimates versus USD 2.00 in reported
@@ -38,13 +38,13 @@ any provider charge or an assertion that local estimates should equal it.
 
 - Usage: raw request CSV, JSON request object/array, JSONL request records or a
   JSON `data`-array envelope such as `moongate.usage-file.v1`.
-  `--provider` is required and exact; optional `--app` is also exact. Keep the
+  `--provider` is required and exact. Optional `--app` is also exact. Keep the
   original evidence and its partial/unknown-coverage markers.
 - Costs: one saved response object with `object: "page"`, `data` buckets and a
-  boolean `has_more`. Each bucket has numeric `start_time`, `end_time`, `results`;
-  each result must be `organization.costs.result`. `amount.value` must be a JSON
+  boolean `has_more`. Each bucket has numeric `start_time`, `end_time`, `results`.
+  Each result must be `organization.costs.result`. `amount.value` must be a JSON
   number and its `currency` must explicitly be `usd`. Missing amount/value stays
-  unknown; a present amount without USD currency is unsupported.
+  unknown. A present amount without USD currency is unsupported.
 - Optional `--project` and `--line-item` select exact provider grouping labels.
   When a filter is requested, every result must have that explicit grouping
   label. A null label cannot prove membership, so the review rejects it rather
@@ -53,23 +53,23 @@ any provider charge or an assertion that local estimates should equal it.
   the saved provider query, including account/project, apps, services and capture
   interval as needed. The output labels this as your unverified assertion.
   The API response does not prove the original query filters or capture coverage.
-  If a local route combines projects, first prepare the correct local subset;
-  a provider label alone does not establish project correspondence.
+  If a local route combines projects, first prepare the correct local subset.
+  A provider label alone does not establish project correspondence.
 
 Retained evidence is inspected before the general usage normalizer can discard
 it. CSV containing `usageEvidenceKind`, `usageScenarioName`, `usagePricing`,
 `sourceTotal`, `importedRows`, `filteredRows`, `partialSource`,
 `sourceCoverageUnknown` or `partial` headers rejects, even if the cell says
-`false` or is blank. MoonGate spreadsheet CSV is explicitly one-way output;
-use the original recorded JSON envelope rather than attempting that round trip.
+`false` or is blank. MoonGate spreadsheet CSV is explicitly one-way output.
+Use the original recorded JSON envelope instead of attempting that round trip.
 Quoted headers, surrounding header whitespace and a UTF-8 BOM do not bypass
 this check. The same provenance fields on individual JSON or JSONL request
-rows reject rather than silently disappear.
+rows reject instead of silently disappearing.
 
 In supported JSON envelopes, `partial`, `partialSource` and
-`sourceCoverageUnknown` must be booleans; any true flag is retained conservatively.
+`sourceCoverageUnknown` must be booleans. Any true flag is retained conservatively.
 `sourceTotal`, `total`, `importedRows` and `filteredRows`, when present, must be
-whole JSON-number counts. Counts below the available row count reject; higher
+whole JSON-number counts. Counts below the available row count reject. Higher
 source/import counts make the review partial. `filteredRows` must equal the
 available row count. Hypothetical/scenario metadata rejects even when a marker
 is null or its usual companion marker is absent. Transcript `messages` wrappers
@@ -90,7 +90,7 @@ documents inclusive query start, exclusive end, daily buckets, grouped cost
 results, currency and pagination. This implementation was checked against that
 reference on 2026-10-13. It accepts only complete, midnight-aligned UTC day buckets
 because the existing local explorer normalizes timestamps to UTC dates. Clipped
-or offset buckets are rejected rather than incorrectly aligned. It handles up
+or offset buckets are rejected instead of incorrectly aligned. It handles up
 to 180 buckets, the documented maximum page size. It makes no API requests and
 does not acquire or use an admin key. Save authorized exports separately.
 
@@ -99,7 +99,7 @@ does not acquire or use an admin key. Save authorized exports separately.
 Every observed selected local day and every provider bucket is shown in sorted
 order, including days outside the other source. Costs results are aggregates,
 not request counts. They never enter `data` as fake requests. Known subtotals
-are accompanied by known/missing counts; null means unavailable. Empty buckets,
+are accompanied by known/missing counts. Null means unavailable. Empty buckets,
 no matching groups and no local observations do not prove zero consumption.
 
 `reportedMinusEstimatedUsd` is available only when that day has selected local
@@ -107,27 +107,27 @@ observations, a provider bucket with selected results and no missing amount on
 either side. Any partial local source, selected undated request, or provider
 `has_more: true` suppresses all day differences. Paired totals cover only days
 passing these checks, not the whole capture. `has_more: false` establishes only
-that this saved page reports no subsequent page; it cannot prove earlier pages,
+that this saved page reports no subsequent page. It cannot prove earlier pages,
 query filters or all real activity were captured. No interpolation fills gaps.
 
 No percentage, invoice reconciliation, settled-charge claim, savings conclusion,
 tax treatment or cause of discrepancy is inferred. Provider reports may include
 different services, discounts, adjustments or timing. Signed provider values
-are retained; local usage keeps the explorer's nonnegative-estimate semantics.
+are retained. Local usage keeps the explorer's nonnegative-estimate semantics.
 Arithmetic is double precision, not a decimal accounting ledger. Per-day source
 totals, every daily difference and paired totals/differences are bounded to
 +/- USD 1e12. Offsetting days cannot cancel an unsupported daily difference.
 Inputs total at most
 4 MiB, usage at most 10,000 rows and provider results at most 10,000. Output is
-bounded to 4 MiB. Duplicate/overlapping day buckets reject; repeated results
+bounded to 4 MiB. Duplicate/overlapping day buckets reject. Repeated results
 within a bucket remain separate observations because the schema gives no
 deduplication identity. Never concatenate page responses into one bucket.
 
 Hypothetical route markers and retained `usagePricing` scenario metadata reject
 as recorded evidence before parsing loses them. If another tool stripped provenance, this command cannot
-recover it; select authentic recorded estimates, not scenario exports. Payloads,
+recover it. Select authentic recorded estimates, not scenario exports. Payloads,
 headers, request IDs and API-key IDs are omitted. Caller-supplied labels and scope
-remain visible; inspect them before sharing. CSV text is quoted and apostrophe-
+remain visible. Inspect them before sharing. CSV text is quoted and apostrophe-
 prefixed, with blank unknown numeric cells and provenance on every row.
 
 The report is a separate `moongate.provider-cost-review.v1` artifact, not an input

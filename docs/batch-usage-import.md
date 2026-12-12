@@ -3,7 +3,7 @@
 Use `moongate usage import-batch` to turn a saved OpenAI Batch output JSONL file
 into a normalized Usage File Explorer document. Include the separately saved
 error JSONL with `--errors` when available. The command reads local files and
-prints JSON; it never downloads files, submits a batch, calls a provider, or
+prints JSON. It never downloads files, submits a batch, calls a provider, or
 changes persistent usage.
 
 ```sh
@@ -20,52 +20,52 @@ dependencies and an external build directory, then use the executable with
 `--file FILE [--errors FILE] [--requests INPUT.jsonl] [--app LABEL] [--provider LABEL] [--report]`.
 Options are exact and case-sensitive. Unknown/duplicate options and missing
 values fail. File contents are not passed in process arguments. Redirect only
-to a **new output path**, never an input file. A failed command exits nonzero;
-its redirected stdout may contain an error rather than usable JSON.
+to a **new output path**, never an input file. A failed command exits nonzero.
+Its redirected stdout may contain an error instead of usable JSON.
 
 ## Supported source shape
 
 The reader handles one Batch result object per nonblank JSONL line. LF and CRLF
-are supported; blank lines are ignored and an empty file yields an empty
+are supported. Blank lines are ignored and an empty file yields an empty
 preview. A record requires a nonempty, unique `custom_id`, plus a `response`
 object or a top-level `error` object with a null/absent response. `--errors`
 concatenates the two files with a newline and validates them together. Duplicate
 custom IDs fail the whole import, including duplicates across the files.
-Line numbers refer to this combined text; result order is preserved, with the
+Line numbers refer to this combined text. Result order is preserved, with the
 error file last. No row-position matching or silent deduplication occurs.
 
 Successful (2xx) response bodies must have `object: "chat.completion"` or
 `object: "response"` and a nonempty model. Chat Completions map
-`usage.prompt_tokens` / `completion_tokens`; Responses map
+`usage.prompt_tokens` / `completion_tokens`. Responses map
 `usage.input_tokens` / `output_tokens`. Both components must be whole,
 nonnegative JSON numbers. Numeric strings and total-only usage are rejected.
 Decimal and exponent notation are accepted only when their exact mathematical
-value is a safe whole number; fractions that floating-point parsing would round
+value is a safe whole number. Fractions that floating-point parsing would round
 to an integer or zero are rejected. For example, `1.20e2` is 120, while
 `9007199254740990.5` and `1e-400` are not valid token counts.
-An absent/null `total_tokens` is derived; a supplied total must equal the sum.
+An absent/null `total_tokens` is derived. A supplied total must equal the sum.
 Components, derived totals and aggregate tokens must fit 9,007,199,254,740,991.
 Cache/reasoning subtotals are already part of the component totals and are not
 added again. Malformed usage rejects the entire import.
 
 Responses bodies also need a recognized `status`: completed, incomplete,
 failed, cancelled, queued or in_progress. The status is retained in per-line
-outcomes; any non-completed state is counted explicitly. Reported usage is
+outcomes. Any non-completed state is counted explicitly. Reported usage is
 retained even in an incomplete/failed/nonterminal Responses body and does not
 prove successful completion. Chat `finish_reason` and choices are not inspected.
 This is a usage import, not a response-quality or completion validator.
 
 Chat `created` and Responses `created_at` are passed through the existing UTC
-date normalizer. Missing/unreadable dates stay undated; no submission or download
+date normalizer. Missing/unreadable dates stay undated. No submission or download
 date is substituted. `custom_id` becomes normalized `requestId`. App/provider
-labels default to `openai-batch` / `openai-export`; override them to organize
+labels default to `openai-batch` / `openai-export`. Override them to organize
 your review. These are operator labels, not verified provider/routing identity.
 
 ## Coverage and unknown values
 
 - A top-level Batch error, non-2xx HTTP result, or missing/null usage produces
   a per-line outcome and counter, not a fabricated zero-token usage row.
-- A 2xx record with an unsupported body or malformed fields fails rather than
+- A 2xx record with an unsupported body or malformed fields fails instead of
   disappearing. Supported successful body formats exclude embeddings,
   moderation, images, streaming events and Batch input requests.
 - All imported costs are null, even if source extensions include a cost.
@@ -83,7 +83,7 @@ your review. These are operator labels, not verified provider/routing identity.
   diagnostics. Retain the original import JSON as the coverage evidence.
 
 Combined input is limited to 4 MiB UTF-8 and 10,000 nonblank result lines. Split
-large exports before using this bounded reader; totals apply only to supplied
+large exports before using this bounded reader. Totals apply only to supplied
 lines. Each read file is also byte-limited to 4 MiB. The normalized output must
 fit the explorer's 4 MiB limit to be reopened (a small source with many tiny
 error records can expand because diagnostics are retained).
@@ -91,7 +91,7 @@ error records can expand because diagnostics are retained).
 Only normalized usage and fixed per-line status fields are emitted. Response
 payloads, headers, provider request IDs and arbitrary error messages/codes are
 omitted. Custom IDs, model labels, supplied labels and source paths remain and
-may contain private information; inspect them before sharing. Import failures
+may contain private information. Inspect them before sharing. Import failures
 identify the line and field class without quoting source content.
 
 The included synthetic fixtures yield 6 supplied results, 3 usage rows,
@@ -116,7 +116,7 @@ The request file contains one JSON object per nonblank line with a nonempty
 unique `custom_id`, `method: "POST"`, `url: "/v1/chat/completions"` or
 `"/v1/responses"`, and an object `body` with a nonempty string `model`. Other
 request content is not validated for provider acceptance. Blank lines and CRLF
-are allowed. IDs are case/whitespace sensitive; no position matching or trimming
+are allowed. IDs are case/whitespace sensitive. No position matching or trimming
 occurs. Duplicate IDs in either side, invalid JSON and unsupported request
 shapes reject the whole import. An empty results file with a nonempty request
 file is supported and lists every request as missing.
@@ -146,10 +146,10 @@ With a manifest, `sourceTotal` counts the union of request and result IDs, so
 missing-result coverage remains partial when the JSON is reopened in Usage
 File Explorer. All supplied result usage, including unexpected-result usage,
 remains in the existing data/totals. `sourceResultCount` still counts only
-result records. The explorer's `partial` flag concerns imported usage coverage;
-it does not flag unexpected IDs when all supplied IDs have usage. Inspect the
-join counts separately. Re-exporting from the explorer drops join diagnostics;
-retain the original joined JSON.
+result records. The explorer's `partial` flag concerns imported usage coverage.
+It does not flag unexpected IDs when all supplied IDs have usage. Inspect the
+join counts separately. Re-exporting from the explorer drops join diagnostics.
+Retain the original joined JSON.
 
 The existing 4 MiB combined UTF-8 limit now includes requests plus results and
 errors. Each side accepts at most 10,000 nonblank records. Up to 20,000 joined
@@ -158,7 +158,7 @@ output is not guaranteed to fit the explorer's independent 4 MiB reopen limit.
 The tool emits normalized usage and selected context only: it omits prompts,
 messages, arbitrary metadata, headers and error text. IDs, model labels and
 paths remain private-data review responsibilities, including Unicode/newlines
-in those labels. Redirect only to a new file; this read-only tool never writes
+in those labels. Redirect only to a new file. This read-only tool never writes
 back to the request or result files.
 
 

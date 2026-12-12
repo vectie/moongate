@@ -12,17 +12,17 @@ Google subscription authentication.
   chunk and `[DONE]` only after the ACP agent completes the turn.
 - ACP v1 stdio initialization, session creation, grouped/flat model selectors,
   and the older session model selector. Each request verifies its selected
-  model against the agent's session; it does not silently use the default.
+  model against the agent's session. It does not silently use the default.
 - Independent concurrent requests (four by default). Each request owns a fresh
   agent process/session, preventing one conversation from changing another's
   model or carrying over its hidden context.
 - Optional caller-owned function tools, passed to the agent through a
-  request-scoped MCP stdio relay. Real tool calls become OpenAI `tool_calls`;
+  request-scoped MCP stdio relay. Real tool calls become OpenAI `tool_calls`.
   MoonGate does not execute them or invent their results.
 
 Prior messages are encoded as a quoted transcript in one ACP user prompt.
 OpenAI system/developer-role priority is **not** preserved as an agent-level
-system instruction. Token usage and dollar costs are omitted rather than made
+system instruction. Token usage and dollar costs are omitted instead of made
 up. The agent's own defaults and account limits still apply.
 
 ## Start it
@@ -48,7 +48,7 @@ Create a private JSON configuration outside the repository, for example
 ```
 
 The command and working directory must be absolute Unix paths. Arguments are
-passed directly without a shell. Use your agent's actual ACP invocation; not
+passed directly without a shell. Use your agent's actual ACP invocation. Not
 every executable uses the `acp` argument shown above. Restrict access to the
 configuration file (for example, mode `0600`).
 
@@ -58,7 +58,7 @@ moongate acp serve --config /absolute/private/path/acp.json --port 15724
 
 For a source checkout, build/run `cmd/main` with the native target. The bridge
 binds only `127.0.0.1`. It requires `Authorization: Bearer <token>` on both
-routes and rejects browser-origin requests. It is opt-in; normal MoonGate
+routes and rejects browser-origin requests. It is opt-in. Normal MoonGate
 startup and saved provider bindings are unchanged.
 
 ## Connect a client
@@ -83,16 +83,16 @@ Send only `model`, `messages`, and optionally `stream`:
 ```
 
 Choose the **ACP (text chat only)** template for a Moon Suite connection. Set
-the bridge URL, its local bearer token and an exact model ID from your agent;
-save, refresh models, test, then connect MoonDesk on Apps. The advanced provider
-type is `acp_text`; its wire format remains OpenAI Chat Completions. An ordinary
+the bridge URL, its local bearer token and an exact model ID from your agent.
+Save, refresh models, test, then connect MoonDesk on Apps. The advanced provider
+type is `acp_text`. Its wire format remains OpenAI Chat Completions. An ordinary
 OpenAI Chat provider does not automatically opt into these reduced semantics.
 
 The catalog passes an explicit `moongate.text_only` capability to MoonClaw.
 MoonClaw uses text chat without tools, sampling/reasoning controls, token limits
 or cache hints, and delivers the actual assistant text through its existing
 completion path. Its prompt explicitly says it cannot execute tools or change
-files. Normal tool-capable connections are unchanged; tool histories are
+files. Normal tool-capable connections are unchanged. Tool histories are
 rejected, not discarded. This is chat compatibility, not ACP coding-tool
 integration. A matching updated MoonClaw runtime is required.
 
@@ -101,14 +101,14 @@ integration. A matching updated MoonClaw runtime is required.
 For caller-tool support, set `"tools": true` in the private bridge config and
 use advanced provider type `acp` with **OpenAI Chat Completions**. Keep
 `acp_text` for chat-only connections. Moon Suite providers use the shared
-OpenClaw request route; connect **MoonDesk** on Apps, not the Codex app.
+OpenClaw request route. Connect **MoonDesk** on Apps, not the Codex app.
 
 The coding catalog advertises `moongate.acp_tools`. A matching MoonClaw runtime
 sends text history, function schemas and streaming, without unsupported
 generation controls. Assistant tool calls and their actual caller results are
 retained across rounds. A tool-call continuation now resumes the same live ACP
 prompt/process instead of repeating agent startup, initialization and session
-creation for every tool. Separate coding turns remain separate sessions; this
+creation for every tool. Separate coding turns remain separate sessions. This
 is not a shared cross-conversation agent pool. Changing model or tool schemas
 starts a new session from the supplied transcript.
 
@@ -124,7 +124,7 @@ caller instructions are retained. The relay itself never executes the operation.
 
 MoonClaw forwards incremental answer text to its existing conversation journal,
 coalescing token bursts over 75 ms. MoonDesk's existing watch displays it while
-the request is running; final completion does not duplicate the streamed text.
+the request is running. Final completion does not duplicate the streamed text.
 
 File editing and command execution are separate: MoonClaw's file tools operate
 on the selected Book, while command/build/test tools require its MoonFort
@@ -137,7 +137,7 @@ to an unrestricted host shell when configuration or execution fails.
 The cluster deployment qualified real MoonDesk caller-tool file editing plus
 ordinary and native MoonBit execution (stdout `42`, exit `0`) using Argon.
 Registering Apple Command Line Tools selects it automatically in the updated
-MoonFort executor; no per-command environment prefix is required. Its receipt
+MoonFort executor. No per-command environment prefix is required. Its receipt
 correctly reports **Degraded**, and build-file promotion still requires enforced
 isolation. This narrow check does not qualify every model or coding workflow.
 
@@ -150,22 +150,22 @@ output limit. Every generation still has the bridge's wall-clock deadline.
 ## Deliberate limits
 
 With `tools` disabled, tool requests/activity and permissions are rejected.
-With it enabled, only declared function tools use the relay described above;
-native ACP filesystem/terminal callbacks remain unsupported. Images/audio,
+With it enabled, only declared function tools use the relay described above.
+Native ACP filesystem/terminal callbacks remain unsupported. Images/audio,
 structured output, Responses/Anthropic endpoints, sampling controls, token
 budgets and other unsupported request fields return errors, not approximated
 success. Native or unrelated permission requests are cancelled.
 
 The subprocess is **not sandboxed** by this adapter. Only configure a trusted
 executable and use its own supported sandbox/restrictions. An agent can have
-its own native tools or plugins independently of ACP client capabilities;
+its own native tools or plugins independently of ACP client capabilities.
 MoonGate cannot revoke their OS privileges. Use a disposable working directory
 for qualification. No native filesystem or terminal capabilities are advertised
-to the agent; only the optional caller-tool MCP relay is advertised.
+to the agent. Only the optional caller-tool MCP relay is advertised.
 
-Requests and ACP frames are bounded to 1 MiB; accumulated answer text is bounded
+Requests and ACP frames are bounded to 1 MiB. Accumulated answer text is bounded
 to 2 Mi UTF-16 code units. A timeout stops and reaps the directly launched child.
-Client write failure also unwinds the child; a disconnected client that receives
+Client write failure also unwinds the child. A disconnected client that receives
 no further chunks is detected no later than the request timeout. Agent-created
 detached descendants are not managed by the bridge. Agent stderr is drained but
 not retained or returned to API clients. Unexpected session IDs, changed models,
@@ -175,7 +175,7 @@ error object without a successful `[DONE]`.
 There are no catalog polling subprocesses. A live caller-tool session may wait
 for its next tool result, bounded by the existing request timeout. Completion,
 failure, timeout and bridge shutdown reap its directly launched child. First
-startup, provider waiting and generation still take time; reuse is not an
+startup, provider waiting and generation still take time. Reuse is not an
 instant-response guarantee. There is no automatic bridge retry or quota/account
 rotation. Busy admission returns HTTP 429 without launching another agent.
 
@@ -196,7 +196,7 @@ use are confirmed as supported.
 
 On 2026-11-24, a narrow cluster Mac test through MoonDesk's actual installed UI
 resources succeeded with this text-only mode and official Antigravity 1.5.16.
-Neon returned the requested marker and answered a follow-up in the same chat;
+Neon returned the requested marker and answered a follow-up in the same chat.
 MoonGate's live provider check also passed. With Google AI Pro shown, credits
 OFF and no API-key/ADC environment fallback, a fresh official CLI showed plan
 quota decrease during the first chat turn and provider check: weekly remaining

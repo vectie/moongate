@@ -26,12 +26,12 @@ Opening another source, editing the input, or changing format clears the old
 preview and disables its downloads. **Clear** discards the page's current
 input and preview. The page does not store transcripts in browser storage.
 
-The file is read only after it is explicitly selected; parsing sends the
+The file is read only after it is explicitly selected. Parsing sends the
 contents to the same MoonGate gateway as the rest of this dashboard. No
 provider is called, no client history is modified, and there is no persistent
 import. Keep MoonGate on its default localhost binding for local-only use.
 Downloads contain the selected conversation text, including any private text
-present in the original log; inspect them before sharing.
+present in the original log. Inspect them before sharing.
 
 ## Offline command line
 
@@ -44,7 +44,7 @@ moongate sessions preview --file examples/transcripts/conversation.json --format
 ```
 
 It prints normalized JSON on stdout. This command does not write files or
-change the source; use your shell's usual redirection if you want to save it.
+change the source. Use your shell's usual redirection if you want to save it.
 
 The same parser is available to local integrations as
 `POST /sessions/preview` with JSON fields `content`, optional `format` (default
@@ -55,7 +55,7 @@ authentication. The response schema is `moongate.transcript.v1`.
 
 The input limit is 4 MiB of UTF-8. Malformed JSON reports an error and does not
 open a partial transcript. Valid metadata, unsupported record types, empty
-messages, and non-text material may be omitted; the reader shows an omitted
+messages, and non-text material may be omitted. The reader shows an omitted
 record count. Images, attachments, full tool-call arguments, and provider
 account exports with unrelated nested schemas are not reconstructed. This is
 a portable text transcript, not a lossless backup or an import into an AI

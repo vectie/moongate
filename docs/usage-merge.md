@@ -18,7 +18,7 @@ The smaller `cmd/merge_usage` executable accepts the identical options and invok
 the same MoonBit implementation. `--file` is repeatable, in source order, for 2 to
 20 files. `--scope` is required once. `--report` prints text instead of JSON.
 Unknown options, duplicate singleton options and missing values are errors.
-Redirect to a new destination, never any input. Errors exit nonzero; a redirected
+Redirect to a new destination, never any input. Errors exit nonzero. A redirected
 file may contain an error instead of a usage artifact. The command does not write
 files itself. File contents are not passed as process arguments.
 
@@ -37,7 +37,7 @@ Every row must have an explicit nonempty string `requestId`, `request_id` or `id
 The reserved form `row-` followed by digits is refused because old preview files
 synthesize that shape for missing IDs without retaining their origin. This also
 refuses genuine IDs with that form: use original exports with stable non-reserved
-IDs rather than editing IDs to force unrelated rows together. Anonymous rows are
+IDs instead of editing IDs to force unrelated rows together. Anonymous rows are
 not silently assigned merge identities.
 
 The first occurrence determines output order. Subsequent occurrences of that ID
@@ -50,7 +50,7 @@ particular, unknown cost and known zero are different. Inspect the source record
 and obtain corrected exports before trying again.
 
 Equality follows the existing reader's normalization. Aliases and numeric strings
-can match. Timestamps are normalized to UTC day; two times on the same day are not
+can match. Timestamps are normalized to UTC day. Two times on the same day are not
 distinguished. Extra payloads, headers, status fields, cache breakdowns and other
 unsupported data are discarded and are not compared. This is deduplication of
 normalized exported usage evidence, not proof that two provider executions were
@@ -65,7 +65,7 @@ The result is a reopenable `moongate.usage-file.v1` envelope. `usageMerge` adds:
 - Ordered source names, source indices, imported row counts, reported source
   totals and partial flags
 - One occurrence reference per imported row (request ID, 1-based source index,
-  1-based data row). CSV row numbers exclude the header; JSONL row numbers count
+  1-based data row). CSV row numbers exclude the header. JSONL row numbers count
   parsed nonblank records
 - Interpretation caveats
 
@@ -73,21 +73,21 @@ Overlapping source totals cannot be added or used to infer the number of missing
 requests. The merged `sourceTotal` is the number of observed unique rows only.
 If any input reports unavailable rows or already has unknown coverage, the result
 carries `sourceCoverageUnknown: true` and `partial: true`. This remains true even
-if other inputs might fill a gap; the merge has no evidence proving completeness.
+if other inputs might fill a gap. The merge has no evidence proving completeness.
 Original numeric totals remain in `usageMerge.sources` for review.
 
 The explorer preserves `sourceCoverageUnknown` and `usageMergeScope` on reopen,
 filter and re-export. It does not retain the merge's detailed source/occurrence
-metadata; keep the original merged artifact for that audit trail. Re-merging an
+metadata. Keep the original merged artifact for that audit trail. Re-merging an
 artifact with a different explicit scope fails. Scope survives explorer re-export.
 Comparison also sees incomplete coverage and leaves estimated USD delta unknown.
 
-Missing costs stay unknown; explicit zero remains zero. Known estimates sum only
+Missing costs stay unknown. Explicit zero remains zero. Known estimates sum only
 unique recorded rows. Missing request usage cannot be recovered from a source
-total, and a Batch-import artifact may omit unsuccessful or unmetered requests;
-its partial evidence remains visible, but its Batch diagnostics are not merged.
+total, and a Batch-import artifact may omit unsuccessful or unmetered requests.
+Its partial evidence remains visible, but its Batch diagnostics are not merged.
 No provider charge, refund, accounting write, request retry, or billing settlement
-is inferred or performed. Only the allowlisted normalized usage fields are kept;
+is inferred or performed. Only the allowlisted normalized usage fields are kept.
 IDs, group labels, scope and local paths remain. Review them before sharing.
 
 ## Limits
@@ -95,7 +95,7 @@ IDs, group labels, scope and local paths remain. Review them before sharing.
 Combined input is at most 4 MiB UTF-8 and 10,000 imported rows, including duplicate
 rows. Output is checked against the same 4 MiB reopen limit, including provenance
 and pretty-printed JSON. Large IDs or labels can therefore require smaller slices.
-Unique token and known-estimate totals must remain within 9,007,199,254,740,991;
-unsafe totals reject rather than yielding misleading aggregates. Numeric parsing
-and floating-point estimated USD follow the existing explorer; this is not
+Unique token and known-estimate totals must remain within 9,007,199,254,740,991.
+Unsafe totals reject instead of yielding misleading aggregates. Numeric parsing
+and floating-point estimated USD follow the existing explorer. This is not
 exact-decimal financial arithmetic or a price calculator.

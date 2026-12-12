@@ -27,7 +27,7 @@ See the [offline editing workflow](docs/usage-workload-attribution.md) and
 
 **Saved Responses captures** turn a saved Responses JSON object or HTTP SSE
 stream into a private usage review. Terminal incomplete/failed outcomes remain
-separate from their explicit token consumption; interrupted captures stay
+separate from their explicit token consumption. Interrupted captures stay
 visible without invented totals. See the [offline capture workflow](docs/responses-capture-import.md)
 and `moongate usage import-responses --file examples/usage/response-completed.json`.
 
@@ -46,14 +46,14 @@ observations and notes after namespace confirmation and conflict preview. See
 [combine investigations](docs/RETAINED_REQUEST_EXPLORER.md#combine-saved-investigations-without-replacing-current-work).
 For a focused handoff, search the kept metadata/notes, check exact requests, and
 **Save subset review JSON** without deleting the remaining investigation. Hidden
-selections stay included; the global summary is opt-in. See
+selections stay included. The global summary is opt-in. See
 [focused subsets](docs/RETAINED_REQUEST_EXPLORER.md#find-observations-and-save-a-focused-subset).
 See the [request review workflow](docs/RETAINED_REQUEST_EXPLORER.md#compare-a-failed-request-with-a-reference).
 
 **Named Postman environment preparation** inspects a sanitized collection and
 environment, applies explicitly selected literal bindings, and saves a separate
-collection plus private original-byte/hash provenance. It runs offline with Node;
-native converter interoperability remains unrun. See the
+collection plus private original-byte/hash provenance. It runs offline with Node.
+Native converter interoperability remains unrun. See the
 [preparation guide](docs/POSTMAN_ENVIRONMENT_PREPARATION.md).
 
 ## Current Phase
@@ -79,9 +79,9 @@ framework for MoonGate. The checked-in `lepusa.json` wraps MoonGate's own
 localhost gateway as the standalone app shell, while the desktop dashboard
 payload is the generated Rabbita route at `/ui/rabbita`.
 
-Desktop/UI integration depends on published packages rather than local sibling
+Desktop/UI integration depends on published packages instead of local sibling
 checkouts. MoonGate imports published Rabbita (`moonbit-community/rabbita`) and
-published Lepusa (`vectie/lepusa`) releases in `moon.mod`; keep `../rba` and
+published Lepusa (`vectie/lepusa`) releases in `moon.mod`. Keep `../rba` and
 `../lepusa` only as reference/test worktrees for reading upstream behavior.
 
 ## Product Scope And Boundary
@@ -101,9 +101,9 @@ MoonGate owns observability and local model/proxy integration:
 
 MoonGate does not own shared filesystem path construction, durable MoonBook
 truth, MoonClaw execution, MoonTown scheduling, or MoonDesk desktop browsing.
-MoonLib owns layout contracts; MoonGate validates and reports their observed
+MoonLib owns layout contracts. MoonGate validates and reports their observed
 state. MoonLib also owns the policy-free conformance DTOs and deterministic
-validator; MoonGate supplies the live policy registry. The registry declares
+validator. MoonGate supplies the live policy registry. The registry declares
 each product's owned operations, permitted authority, input/output contracts,
 claim ceiling, and prohibited claims. It does not transfer acceptance or
 physical authority to the gateway.
@@ -160,7 +160,7 @@ moon run cmd/main -- usage logs
 Open the operator UI at `http://127.0.0.1:15721/` or
 `http://127.0.0.1:15721/ui/rabbita`, or launch it through Lepusa with the
 checked-in `lepusa.json` manifest. Lepusa is the frontend framework and desktop
-shell; it owns the system WebView, localhost service lifecycle, readiness
+shell. It owns the system WebView, localhost service lifecycle, readiness
 probe, service discovery, and opener capability. The MoonGate gateway serves
 the generated Rabbita dashboard at both `/` and `/ui/rabbita`, so the same view
 works in a browser and inside the Lepusa shell. The UI reads the
@@ -197,7 +197,7 @@ hardcoded navigation, support, route, or readiness lists.
 The Providers page separates built-in routes from providers configured by the
 operator. Choose **Start from a template** to prefill a provider, then enter the
 API key separately and save. **Load JSON** hot-loads a local template bundle at
-runtime without rebuilding MoonGate; use
+runtime without rebuilding MoonGate. Use
 [`docs/provider-templates.example.json`](docs/provider-templates.example.json)
 as the `moongate.provider-templates.v1` schema example. API keys are ignored in
 template files and must be entered in the password field.
@@ -223,7 +223,7 @@ manifest. The manifest follows Lepusa's gateway-source shape, wraps the
 existing MoonGate gateway as a localhost app, opens `/ui/rabbita`, and does not
 depend on local `../lepusa` or `../rba` workspaces. Regenerate the primary
 desktop manifest with `moon run cmd/main -- suite lepusa`.
-The published Apple Silicon desktop build targets macOS 11 Big Sur or newer;
+The published Apple Silicon desktop build targets macOS 11 Big Sur or newer.
 Intel Macs require a separate x86_64 artifact.
 
 `lepusa.rabbita.json` is the migration preview for the Rabbita-first desktop
@@ -243,14 +243,14 @@ for runtime validation. Regenerate the preview contract with
 Open **Operations → Cohort comparison**, choose the app, streaming mode, and
 24-hour, 7-day, 30-day, or all-retained interval, then **Capture snapshot**.
 Choose A and B by exact provider ID and explicitly recorded request model.
-Both selections use the same native snapshot; changing A/B does not fetch data.
+Both selections use the same native snapshot. Changing A/B does not fetch data.
 The report and its text export have identical allowlisted metadata.
 
 The authenticated, no-store `GET /operations/cohort-snapshot` endpoint accepts
 `appType`, `streaming` (`all`, `streaming`, `non-streaming`), `period`
 (`24h`, `7d`, `30d`, `all`), and an integer Unix-second `end`. Bounds are UTC
 `[end - interval, end)`, or all valid retained timestamps before `end`.
-**Retry same UTC bounds** preserves the failed query's interval; retained data
+**Retry same UTC bounds** preserves the failed query's interval. Retained data
 may change between attempts. **Refresh with new upper bound** captures again.
 Editing filters or leaving Operations invalidates the previous report and export.
 
@@ -258,7 +258,7 @@ This endpoint is a synchronous read-only projection. It never calls the usage
 log endpoint's repricing/backfill path, persists files, reads imported session
 files, invokes a provider, changes routing, or substitutes daily rollups for
 samples. Its independent limits are 500 retained rows and 262,144 UTF-8 response
-bytes. Exceeding either refuses the whole snapshot; there is no truncated report.
+bytes. Exceeding either refuses the whole snapshot. There is no truncated report.
 The source retention limit can evict older requests, so this is not complete
 historical coverage. Missing explicit request models are unclassified, rather
 than inferred from a success/error-dependent stored response model.
@@ -270,13 +270,13 @@ samples use successful streaming requests, a valid elapsed time, and a recorded
 first accepted stream event between zero and elapsed time inclusive. Their
 coverage denominator is all successful streaming requests, with separate missing
 or invalid timing exclusions. Non-streaming rows never supply first-event samples.
-The response-model mix is shown separately for successful rows only; error rows
+The response-model mix is shown separately for successful rows only. Error rows
 can contain a request-model fallback, so they do not establish a response model.
 Successful stored model values can also fall back to the outbound/request model
-when the response omits its model; the mix is not proof of the actual model used.
+when the response omits its model. The mix is not proof of the actual model used.
 
 No samples means unavailable. Counts, UTC coverage, exclusions, and sample sizes
-are always shown; fewer than 20 timing samples triggers a descriptive small-sample
+are always shown. Fewer than 20 timing samples triggers a descriptive small-sample
 warning. This is not a statistical sufficiency threshold. First accepted stream
 event timing is not guaranteed first-token timing, and duration duplicates elapsed
 latency. These records cannot establish proxy overhead, provider causality, an
@@ -328,7 +328,7 @@ projects:
 ## Worth Noticing
 
 - Provider credentials and gateway logs must stay redacted.
-- Streaming bugs are usually integration bugs; test first byte, idle timeout,
+- Streaming bugs are usually integration bugs. Test first byte, idle timeout,
   SSE conversion, cancellation, and fallback behavior together.
 - Suite status should report drift from MoonLib contracts, not define new path
   contracts.
@@ -368,7 +368,7 @@ moon run cmd/main -- suite write-status
 ```
 
 `MOONSUITE_WORKSPACE_ROOT` is authoritative for suite state. Set it whenever
-MoonGate is launched from a product checkout; otherwise the current directory
+MoonGate is launched from a product checkout. Otherwise the current directory
 is used only as a local development fallback.
 
 `suite manifest`, `suite status`, `GET /suite/manifest`, and `GET /suite/status`
@@ -398,7 +398,7 @@ exact product/tool pair without aliases or fuzzy matching. See
 
 MoonFlow remains the orchestration and adapter-catalog compiler. MoonGate
 consumes its canonical `moonflow.capability-catalog.v1`, derived from
-`moonflow.adapter-declaration.v1` and `moonflow.adapter-health.v1`; it does not
+`moonflow.adapter-declaration.v1` and `moonflow.adapter-health.v1`. It does not
 create another runtime.
 
 `suite constitution` returns the 12-product registry together with a shared
@@ -613,10 +613,10 @@ MoonGate currently exposes the standalone local routes below:
 - `POST /providers/universal?id=custom&name=Custom&apps=claude,codex`
 - `DELETE /providers/universal?id=custom`
 - `POST /providers/universal/sync?id=custom`
-- `POST /providers/test-endpoints?urls=https://api.example.com/v1` (URL syntax validation only; no network request, HTTP status, or latency claim)
+- `POST /providers/test-endpoints?urls=https://api.example.com/v1` (URL syntax validation only, no network request, HTTP status, or latency claim)
 - `GET /operations/monitor`
 - `POST /benchmark/deterministic`
-- `POST /benchmark/live` (typed, bounded control request; fails closed until authority verification and a live adapter exist)
+- `POST /benchmark/live` (typed, bounded control request, fails closed until authority verification and a live adapter exist)
 - `GET /routing/policies?appType=codex`
 - `POST /routing/policies/configure`
 - `POST /routing/policies/shadow`
@@ -736,7 +736,7 @@ PaiWork has an isolated OpenAI-compatible route at
 Create a provider with `appType: "paiwork"`, a `baseUrl`, `apiKey`,
 `apiFormat: "openai_chat"`, and a `modelMapping.defaultModel` using the
 authenticated `POST /providers` management route. The credential is stored in
-MoonGate's mode-0600 provider store; reads omit it. `GET /paiwork/v1/models`
+MoonGate's mode-0600 provider store. Reads omit it. `GET /paiwork/v1/models`
 advertises the current mapped model, and `POST /paiwork/v1/chat/completions`
 uses the isolated provider. PaiWork only needs the local base URL and model ID.
 The OpenClaw default-model/catalog/agents/env/tools routes and Hermes
@@ -744,13 +744,13 @@ model/memory/dashboard routes keep their JSON state in MoonGate, returning
 `null` or defaults before a standalone caller sets them. Config-folder,
 common-snippet, and environment routes use `/config/status`, `/config/dir`,
 `/config/snippets`, `/config/snippets/extract`, `/config/env/conflicts`,
-`/config/env/delete`, and `/config/env/restore`; folder open uses
+`/config/env/delete`, and `/config/env/restore`. Folder open uses
 `/config/folder/open`. Legacy directory-pick, external-opener, clipboard,
-update/tray and app-restart gateway calls return HTTP 501; use desktop or
+update/tray and app-restart gateway calls return HTTP 501. Use desktop or
 system controls instead. File-sourced env
 conflicts are backed up under
 `.moonsuite/products/moongate/backups`, removed from shell config files, and
-restored from that backup JSON; process environment conflicts remain
+restored from that backup JSON. Process environment conflicts remain
 non-destructive for Unix system entries. Snippets are kept in gateway memory.
 Settings and Claude plugin commands use `/settings...` routes plus the Claude
 plugin/onboarding routes.
@@ -760,7 +760,7 @@ WebDAV/S3 secrets during `save_settings`, validates optimizer
 `cacheTtl`, and treats restart/update/autolaunch/plugin filesystem operations
 as deterministic local state changes instead of mutating the desktop OS.
 `usageDashboardRefreshIntervalMs` accepts `0`, `5000`, `10000`, `30000`, or
-`60000`; `0` disables automatic dashboard refresh.
+`60000`. `0` disables automatic dashboard refresh.
 OpenClaw workspace commands are exposed as `/workspace/memory...` and
 `/workspace/files...` routes. Standalone mode stores the same whitelisted
 workspace files and `memory/YYYY-MM-DD.md` daily memory files under
@@ -772,7 +772,7 @@ routes. Standalone mode stores MCP servers and prompts in gateway memory,
 exports the Claude `mcpServers` JSON text shape, validates command names, and
 imports Claude/Gemini JSON MCP server maps plus Codex `config.toml`
 `mcp_servers` entries. It also imports, reads, and enables suite prompt files
-(`CLAUDE.md`, `AGENTS.md`, or `GEMINI.md`); enabling a prompt writes the
+(`CLAUDE.md`, `AGENTS.md`, or `GEMINI.md`). Enabling a prompt writes the
 selected content to that app's prompt file.
 `/providers/universal`, `/providers/universal/item`, and
 `/providers/universal/sync` manage universal-provider JSON and can sync enabled
@@ -786,7 +786,7 @@ recent `proxy_request_logs` rows with MoonGate provider/app/model, token,
 cache-token, cost, latency, status, session, streaming, and data-source fields.
 Gateway startup loads the versioned, atomically replaced usage snapshot from
 `.moonsuite/products/moongate/usage_store_v1.json`. Existing request-log,
-daily-rollup, and session-sync JSONL files remain migration inputs; editable
+daily-rollup, and session-sync JSONL files remain migration inputs. Editable
 model pricing is stored
 in `.moonsuite/products/moongate/model_pricing.jsonl`. Manual `moongate usage sync` saves usage
 state after importing Claude, Codex, Gemini, and OpenCode-compatible session logs.
@@ -813,13 +813,13 @@ manage `codex_oauth`: status/list expose the local
 MoonGate Codex account, start/poll use OpenAI's device-code flow, and
 remove/logout clear `.moonsuite/products/moongate/auth/codex-credentials.json`. For
 `github_copilot`, the same `/auth/...` surface delegates to the Copilot
-device-code flow and `.moonsuite/products/moongate/auth/copilot-credentials.json`; the dedicated
+device-code flow and `.moonsuite/products/moongate/auth/copilot-credentials.json`. The dedicated
 `/copilot/...` endpoints expose Copilot account, token, model, and usage
 commands against GitHub/Copilot APIs. `/usage/coding-plan-quota`
 queries coding-plan quota for Kimi, Zhipu CN/EN, MiniMax CN/EN,
 and ZenMux-compatible quota URLs, returning the same `SubscriptionQuota` tier
 names and fields. Zhipu Team Plan uses `codingPlanProvider=zhipu_team` plus
-`teamOrganizationId` and `teamProjectId`; MoonGate sends `type=2` and the
+`teamOrganizationId` and `teamProjectId`. MoonGate sends `type=2` and the
 `bigmodel-organization` and `bigmodel-project` headers. Quota queries retain a
 recent successful value for up to ten minutes across network errors, timeouts,
 HTTP 429, and HTTP 5xx responses. Authentication and parse failures remain
@@ -827,7 +827,7 @@ immediate.
 
 Privileged management routes require the mode-`0600` control token at
 `.moonsuite/products/moongate/control-token`. `MoonGateClient` reads it
-automatically for local operations or accepts `control_token`; direct callers
+automatically for local operations or accepts `control_token`. Direct callers
 can send `X-MoonGate-Control-Token`. Inference routes retain their OpenAI,
 Anthropic, Gemini, OpenClaw, and Claude Desktop authentication semantics. Host
 and Origin checks reject cross-origin browser access and DNS rebinding.
@@ -905,7 +905,7 @@ For provider API integration, `moongate provider openapi --file examples/openapi
 
 ## Usage File Explorer
 
-Import locally saved OpenAI Batch result/error JSONL with `moongate usage import-batch --file results.jsonl --errors errors.jsonl`. Add `--requests input.jsonl` to join the supplied request manifest by exact `custom_id`, exposing missing and unexpected results without copying prompts. Reopen the normalized usage JSON in Usage File Explorer; missing telemetry and failed results remain visible, costs stay unknown, and response bodies are omitted. See [Batch usage import](docs/batch-usage-import.md).
+Import locally saved OpenAI Batch result/error JSONL with `moongate usage import-batch --file results.jsonl --errors errors.jsonl`. Add `--requests input.jsonl` to join the supplied request manifest by exact `custom_id`, exposing missing and unexpected results without copying prompts. Reopen the normalized usage JSON in Usage File Explorer. Missing telemetry and failed results remain visible, costs stay unknown, and response bodies are omitted. See [Batch usage import](docs/batch-usage-import.md).
 
 Compare two exported snapshots offline with `moongate usage compare --before before.csv --after after.json --report`. Review observed token/request differences and added/removed models, apps and providers, with explicit unknown-cost and partial-source caveats. See [usage comparison](docs/usage-comparison.md) for independent UTC windows and JSON output.
 
@@ -915,7 +915,7 @@ Use **Usage → Usage File Explorer** to open JSON/JSONL request exports, filter
 
 `moongate usage merge --scope NAME --file FILE --file FILE [--report]` combines
 local request exports without double-counting identical IDs in one declared
-namespace. Conflicting telemetry is refused; incomplete coverage and unknown
+namespace. Conflicting telemetry is refused. Incomplete coverage and unknown
 costs remain visible. See [usage merge](docs/usage-merge.md).
 
 ## Hypothetical offline usage pricing

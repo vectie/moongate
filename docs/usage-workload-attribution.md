@@ -13,7 +13,7 @@ MoonProj commitments or route/execution authority. No provider is contacted.
 
 Start with a `moongate.usage-file.v1` JSON artifact from an existing MoonGate
 capture importer or usage preview. Every row must have its original explicit,
-unique `requestId` and canonical numeric `totalTokens`; `row-N` IDs are reserved
+unique `requestId` and canonical numeric `totalTokens`. `row-N` IDs are reserved
 because older previews synthesize them. Merge overlapping exports first. Choose
 one request-ID namespace yourself, such as an export session. If the usage was
 merged, reuse its exact `usageMergeScope`.
@@ -29,7 +29,7 @@ moongate usage attribute --file review.json --scope fixture-run --unassigned --c
 ```
 
 Use a new output filename. Shell redirection truncates its destination before a
-program starts; never redirect onto an input. The command itself only reads input
+program starts. Never redirect onto an input. The command itself only reads input
 files and prints a complete result to stdout, or an error to stderr with nonzero
 status and no result. It does not save to the gateway database.
 
@@ -37,7 +37,7 @@ status and no result. It does not save to the gateway database.
 
 `moongate.workload-plan.v1` contains only `schema`, `scope`, and a `changes` array.
 Each change contains exactly `requestId`, `expectedWorkload`, and `workload`.
-Use JSON null for unassigned. A nonempty string assigns a label; null removes it.
+Use JSON null for unassigned. A nonempty string assigns a label. Null removes it.
 Labels match exactly, including case, Unicode and whitespace. A literal label
 `Unassigned` is an ordinary assigned label, distinct from actual null assignments.
 
@@ -62,9 +62,9 @@ moongate usage attribute --file revised.json --scope fixture-run --unassigned --
 
 After revision, Support has 12 tokens/USD 0.25, Research has 5 tokens/USD 0.10,
 and the one unassigned request has 23 tokens and unknown cost. Totals remain
-40 tokens/USD 0.35 with one missing cost. Repeating a stale plan fails rather than
+40 tokens/USD 0.35 with one missing cost. Repeating a stale plan fails instead of
 overwriting newer labels. A duplicate or unknown request ID, mismatched namespace,
-unexpected field or invalid label rejects the whole edit; no partial result is
+unexpected field or invalid label rejects the whole edit. No partial result is
 printed. Correct the plan against the current assignments and retry.
 
 ## Saved artifact and views
@@ -72,13 +72,13 @@ printed. Correct the plan against the current assignments and retry.
 The artifact remains `moongate.usage-file.v1`, with all normalized usage rows in
 `data`. `workloadReview` adds schema `moongate.workload-review.v1`, scope, exact-ID
 assignments, all-row groups, a selected view, and a readable report. Reopening
-recomputes summaries and ignores saved projections; only assignments are editable
+recomputes summaries and ignores saved projections. Only assignments are editable
 operator state. Filtering never deletes other rows or labels from saved JSON.
 
-- `--workload LABEL` selects an exact label; no match produces an empty view.
+- `--workload LABEL` selects an exact label. No match produces an empty view.
   For a label beginning with `--`, use the exact-value form
   `--workload=--ops` (quoting the whole argument when it contains spaces).
-  All value-taking options support `--option=value`; the value after the first
+  All value-taking options support `--option=value`. The value after the first
   equals sign is preserved exactly, including further equals signs. For example,
   `"--workload=  --ops=night  "` selects that complete label with surrounding spaces.
 - `--unassigned` selects rows with no assignment. It cannot combine with workload.
@@ -91,15 +91,15 @@ operator state. Filtering never deletes other rows or labels from saved JSON.
 The ordinary usage preview, pricing, merge and reroute tools do not preserve this
 new sidecar. Keep the dedicated review and reopen it with `usage attribute`.
 Existing usage consumers can still read its ordinary rows. Capture-specific
-diagnostics and arbitrary payload fields are not retained by normalization; keep
+diagnostics and arbitrary payload fields are not retained by normalization. Keep
 the original capture/import artifact separately.
 
 ## Evidence and privacy limits
 
 Original provider/model/token/cost fields remain the normalized saved values.
-No prices are invented; unknown cost remains null and is excluded from known
+No prices are invented. Unknown cost remains null and is excluded from known
 estimated USD, with missing-cost counts shown separately. Explicit zero survives.
-Partial/unknown source coverage remains visible; absent requests are never
+Partial/unknown source coverage remains visible. Absent requests are never
 attributed. Supplied totals are unverified local evidence, not provider billing.
 
 Prompts and arbitrary payloads are omitted by normalization. IDs, models, scope,

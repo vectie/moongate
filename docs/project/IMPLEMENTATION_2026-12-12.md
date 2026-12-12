@@ -47,7 +47,7 @@ MoonDesk → MoonClaw → shared gateway → provider attempts → streamed outp
    historical rows without scenario evidence cannot attest to a route.
    Workload, provider, requested and sent model and streaming mode identify
    the scenario. Failure stage and reason separate incidents within it.
-   Retention can age out evidence; disappearance alone is not a recovery signal.
+   Retention can age out evidence. Disappearance alone is not a recovery signal.
 
 ## Qualification — 2026-12-12
 
@@ -71,11 +71,11 @@ MoonDesk → MoonClaw → shared gateway → provider attempts → streamed outp
   A loopback upstream spaced text and end frames apart: one Chat request
   showed first event 4 ms, first output 39 ms, duration 119 ms. Two tool
   failures in HTTP 200 produced a single ×2 issue with separate request
-  records. A different model's chat success left it open; the matching tool
+  records. A different model's chat success left it open. The matching tool
   scenario cleared it. No model calls were necessary to inspect or refresh.
 - Replaced the gateway with a fresh isolated workspace at the same address.
-  The existing tab re-acquired control on Detect Again without a page reload;
-  the Apps list and Overview returned to the unconnected state. The Node
+  The existing tab re-acquired control on Detect Again without a page reload.
+  The Apps list and Overview returned to the unconnected state. The Node
   regression also verifies a shared refresh, no retry loop and no write replay.
 - Reproduce the interactive fixture using
   `MOONGATE_UI_FIXTURE=1 moon test ui_upstream_fixture_wbtest.mbt --target native --deny-warn --include-skipped`.

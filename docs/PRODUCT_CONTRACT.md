@@ -50,19 +50,19 @@ browsing or domain policy.
 Credentials are host secrets and must never enter pack manifests, evidence
 bundles or logs. Usage records redact sensitive request content according to the
 configured data class. Product capability records may describe permitted
-authority; they cannot grant human acceptance or physical authority.
+authority. They cannot grant human acceptance or physical authority.
 
 Routing policies affect provider/model request selection only. MoonGate does
 not schedule agents, workers or MoonFlow jobs. A new policy is first stored as a
 shadow revision. It cannot activate until a fresh-health-eligible shadow choice
-exists; activation and rollback require a named actor and produce durable typed
+exists. Activation and rollback require a named actor and produce durable typed
 receipts. Session-sticky routing uses a bounded SHA-256-derived key and never
 stores a raw session identifier or emits it as a metric label.
 
 Activation and rollback consume MoonLib `PrincipalRefV1` and
 `AuthorityDecisionRefV1` wire codecs. The decision must name the same principal
 and be fresh at the server's current UTC time. Receipts bind the canonical
-principal, authority decision ID and SHA-256 digest; MoonGate does not mint or
+principal, authority decision ID and SHA-256 digest. MoonGate does not mint or
 infer authority from an operator label.
 
 `POST /providers/test-endpoints` is retained for compatibility but validates

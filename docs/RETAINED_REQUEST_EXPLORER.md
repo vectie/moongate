@@ -10,13 +10,13 @@ clears the text/app/status filters and returns to the seven-day interval.
 
 The page shows the applied query and “Showing X–Y of Z retained requests”.
 Previous/Next navigate 12-row pages. Details selects the exact retained request
-ID. The selected ID remains visible while it loads or fails; Retry details can
+ID. The selected ID remains visible while it loads or fails. Retry details can
 recover a failed read. Changing pages or applying filters clears the selection.
 Background dashboard refresh does not interrupt reading a page or detail.
 
 Time bounds are frozen when the query is applied, including an upper bound for
 All retained history. The list shows the local cutoff beside the page count.
-**Reread this page** retries the same interval; **Show latest** refreshes it.
+**Reread this page** retries the same interval. **Show latest** refreshes it.
 This is offset pagination, not a transactional snapshot: retention,
 late imports, or corrections can shift rows. An emptied last page offers Previous
 and Reset. These records are retained request history, not all historical traffic.
@@ -62,7 +62,7 @@ The JS suite separately covers reversed responses, A→B→A queries/selections,
 load errors and retries, formula escaping, Unicode/quotes/newlines, explicit
 missing values, allowlist exclusions, download bytes and actual dashboard event
 wiring. The native test also checks the generated dashboard controls and scope
-labels. This is deterministic DOM-state/API coverage; it does not claim a live
+labels. This is deterministic DOM-state/API coverage. It does not claim a live
 provider, real browser visual QA, complete billing or transactional pagination.
 
 ## Collect selected requests across pages
@@ -72,7 +72,7 @@ request and choose **Keep selected metadata** in **Selected request observations
 Navigate or apply different filters and keep other relevant requests. Expand each
 kept observation to inspect its exact metadata, the originating page, applied
 query and the browser UTC time when its detail response was read successfully.
-**Remove observation** removes one selection; **Clear collection** removes all
+**Remove observation** removes one selection. **Clear collection** removes all
 selections. Neither operation changes any gateway record.
 
 **Export selected collection CSV** writes one spreadsheet-compatible CSV using
@@ -88,7 +88,7 @@ navigation and failed refreshes but disappears on reload or tab closure. Use **S
 export CSV for a one-way spreadsheet report. It never fetches other pages by itself,
 never reads prompts or response bodies, and is not a complete-history export,
 transactional snapshot, signed evidence record or billing statement. Previously
-kept observations remain available during later loading/errors; new entries can
+kept observations remain available during later loading/errors. New entries can
 only come from the successfully loaded, currently selected detail. Existing
 page CSV and detail-report behavior is unchanged.
 
@@ -112,17 +112,17 @@ different filters:
 4. Read the field-by-field metadata comparison and each observation's UTC capture
    time, source page and applied query. **Swap baseline and candidate** reverses
    the direction. **Show only differences and unavailable fields** is enabled
-   initially; uncheck it to inspect all fields, including equal recorded counters.
+   initially. Uncheck it to inspect all fields, including equal recorded counters.
 5. **Clear comparison choices** clears the two selectors without removing your
    observations. Removing either selected observation clears its selector and
-   result; keeping that request again requires choosing it again.
+   result. Keeping that request again requires choosing it again.
 
 The comparison performs no network request. It reads the same allowlisted
 metadata already kept in this tab, uses exact case-sensitive request IDs and
 never automatically chooses a similar entry. Comparing one request with itself
 shows a prompt instead of a result. Page/filter changes, failed refreshes and
 later changed detail values do not replace the kept observations. The screen
-labels its results as kept observations rather than current gateway state.
+labels its results as kept observations instead of current gateway state.
 Reloading clears the collection, comparison choices and unsaved operator notes. A saved review JSON
 can restore them through the explicit local-file workflow below.
 
@@ -132,8 +132,8 @@ can restore them through the explicit local-file workflow below.
   provider equivalence. For example, different number spellings can differ as
   text while their approximate numeric delta is zero.
 - Missing or invalid measures are **Not comparable**, even when missing on both
-  sides. Zero cost/timing retains the API's **zero or unavailable** ambiguity;
-  it never becomes a known-zero numeric delta. Unknown token counts remain
+  sides. Zero cost/timing retains the API's **zero or unavailable** ambiguity.
+  It never becomes a known-zero numeric delta. Unknown token counts remain
   unknown. Recorded whole-token zero counters can be compared.
 - Numeric deltas are **candidate minus baseline**. Token deltas require canonical
   nonnegative decimal integers no larger than 9,007,199,254,740,991. Noncanonical,
@@ -149,9 +149,9 @@ can restore them through the explicit local-file workflow below.
   route change or policy activation is inferred.
 
 The comparison reads the in-tab collection. **Save review JSON** includes its
-current choices so they can be reopened; there is no automatic browser storage. Prompts, response
+current choices so they can be reopened. There is no automatic browser storage. Prompts, response
 bodies, raw errors and credential fields are excluded by the existing collection
-allowlist. Metadata and filter labels are displayed literally as text; inspect
+allowlist. Metadata and filter labels are displayed literally as text. Inspect
 operator-supplied labels before sharing screenshots.
 
 ### Focused verification
@@ -171,7 +171,7 @@ MoonBit gateway execution, real provider telemetry or billing reconciliation.
 ## Save and resume a request investigation
 
 Use this when an incident spans sessions and you need to continue reviewing the
-same kept observations rather than search for those requests again. It also works
+same kept observations without searching for those requests again. It also works
 when those requests are no longer retained. This is a local review-file workflow
 in the existing Requests dashboard, not an import into gateway usage.
 
@@ -183,8 +183,8 @@ in the existing Requests dashboard, not an import into gateway usage.
    the selected display metadata, original observation UTC timestamps, source
    pages, applied-query text and comparison choices.
 3. Later, open Requests and use **Choose saved review JSON**. File selection only
-   reads and validates locally. A status message shows the observation count;
-   the current collection and comparison remain unchanged.
+   reads and validates locally. A status message shows the observation count.
+   The current collection and comparison remain unchanged.
 4. Choose **Open saved review (replace collection)** to replace only the in-tab
    collection and comparison. **Cancel file choice** abandons the staged file,
    including a read still in progress. The retained page, selected live detail,
@@ -192,7 +192,7 @@ in the existing Requests dashboard, not an import into gateway usage.
 5. Expand observations and continue comparing. **Remove observation**, **Clear
    collection**, the comparison controls and CSV export work as before. Keep a
    newly read detail to add it. If its exact ID is already present, the original
-   observation is preserved even if the current metadata differs; explicitly
+   observation is preserved even if the current metadata differs. Explicitly
    remove the old observation before keeping the replacement.
 6. Choose **Save review JSON** again to download the edited investigation. The
    original file is never overwritten by the dashboard. Browser download naming
@@ -200,7 +200,7 @@ in the existing Requests dashboard, not an import into gateway usage.
 
 ### File provenance and meaning
 
-Every reopened observation is labeled **Local review file (unverified; not
+Every reopened observation is labeled **Local review file (unverified, not
 refreshed)** in the expanded entry and comparison context. Its CSV row's scope
 also says **unverified local review file**. A newly kept detail remains labeled
 as a retained detail read in this tab, so a mixed review shows each observation's
@@ -211,12 +211,12 @@ The saved timestamps and query descriptions are file-supplied provenance, not
 verified current gateway evidence. Import does not contact the gateway, refresh
 those records, replay requests, add usage, or produce an audit attestation. Normal
 dashboard loading and explicit live-detail reads continue to use the existing
-API separately; a gateway error does not discard the local review.
+API separately. A gateway error does not discard the local review.
 
 Displayed unknowns, zero-or-unavailable annotations and estimated USD remain
 unchanged. The existing comparison rules apply to their displayed strings,
 including no cost/timing delta for ambiguous zeros. Files can be edited outside
-MoonGate; successful format validation does not prove their facts, origin,
+MoonGate. Successful format validation does not prove their facts, origin,
 redaction, or authenticity. The importer never grants authority or establishes
 provider charges.
 
@@ -229,22 +229,22 @@ billing source and status), final access and billing source, forwarded and
 reported models, and first-event time. A stream may fail after HTTP 200.
 A previous provider's 429 and a successful fallback describe one request,
 not two. An unavailable estimate means the necessary usage or pricing
-evidence was missing or the route was not metered; it does not mean free.
+evidence was missing or the route was not metered. It does not mean free.
 CSV and the readable report use the same allowlist. The correlation key,
 configuration revision and raw upstream errors are not exported. Older v1/v2
-observations open with new fields unavailable; no outcome is inferred from HTTP.
+observations open with new fields unavailable. No outcome is inferred from HTTP.
 
 Without route evidence, an unannotated UTF-8 JSON envelope uses `schema: "moongate.request-review.v1"`, a fixed
 scope disclaimer, `observations`, and `comparison`. Each observation contains
 only `id`, `observedAt`, zero-based `page`, `query`, and the complete ordered
 `fields` list of 19 `[label, displayed string]` pairs from the existing detail
 allowlist. The Request ID display must match `id`. `comparison` contains
-`baselineId`, `candidateId`, and boolean `differencesOnly`; each nonempty ID must
+`baselineId`, `candidateId`, and boolean `differencesOnly`. Each nonempty ID must
 refer to a contained observation. Empty choices and same-ID choices are preserved
 (the latter still prompts for two different requests).
 
 - Up to 100 unique nonempty request IDs and 2 MiB of serialized observation
-  metadata; the whole uploaded file is limited to 3 MiB to allow formatting
+  metadata. The whole uploaded file is limited to 3 MiB to allow formatting
 - A UTF-8 BOM is accepted. Unsupported version numbers, extra keys or field labels,
   missing display fields, duplicate IDs, invalid capture context and references
   to absent comparison IDs reject the entire file without replacing the review
@@ -252,13 +252,13 @@ refer to a contained observation. Empty choices and same-ID choices are preserve
   different formats. Use a file produced by **Save review JSON**
 - A failed or superseded file read cannot open an older staged selection. Cancel
   and selecting a newer file invalidate the pending read
-- No local storage, IndexedDB, automatic file writes or server upload;
-  reloading still discards unsaved changes. To combine a file with current work,
+- No local storage, IndexedDB, automatic file writes or server upload.
+  Reloading still discards unsaved changes. To combine a file with current work,
   use the explicit merge workflow below instead of Open saved review
 
 Gateway captures keep the established metadata allowlist: prompts, bodies,
 credentials and raw error fields are not serialized. Strict import rejects extra
-keys; it does not scrub arbitrary text inside allowed labels, IDs or query text.
+keys. It does not scrub arbitrary text inside allowed labels, IDs or query text.
 Review saved files before sharing them. All imported text is rendered literally,
 and CSV export retains formula-safe quoting.
 
@@ -272,13 +272,13 @@ env -u MOONGATE_TEST_ROOT node --test tests/moongate-*.test.cjs
 
 Five new Node tests execute actual dashboard handlers and Blob download/read
 bytes: a cross-page review reopened in a fresh dashboard with exact comparison
-continuity; choose/cancel/explicit replacement; resumed removal and fresh detail
-capture followed by a second save/reopen; useful import error recovery; and newer
+continuity. Choose/cancel/explicit replacement. Resumed removal and fresh detail
+capture followed by a second save/reopen, useful import error recovery, and newer
 file/cancel interruption behavior. They verify allowlist exclusions, literal
 Unicode labels, unknown/ambiguous measures, unverified-file source labels and
 absence of gateway calls during import. The wider dashboard suite is regression
 coverage. These tests use a DOM-state harness, not a real browser, native gateway,
-provider or billing service; the existing native-route tests remain separately
+provider or billing service. The existing native-route tests remain separately
 gated and skipped when their host is absent.
 
 ## Add operator notes and export an investigation report
@@ -294,26 +294,26 @@ changing the request records or turning commentary into recorded telemetry.
    questions without asserting a cause you have not established.
 3. Choose an exact ID in **Kept request to annotate** and write a **Note for the
    selected request (operator-authored)**. Switch IDs to inspect or change each
-   note. Text is retained in this tab as you type; there is no separate save-note
+   note. Text is retained in this tab as you type. There is no separate save-note
    action. Erasing a note removes it. Editing notes makes no network requests.
 4. Optionally select baseline/candidate comparison IDs in the existing panel.
 5. Use **Save review JSON** to retain the investigation for later editing. The
    download includes annotations, observations and comparison choices. Reloading
-   loses changes made since the last downloaded file; there is no browser storage.
+   loses changes made since the last downloaded file. There is no browser storage.
 6. After reopening Requests, choose that JSON file and then **Open saved review
    (replace collection)**. File choice only stages it. Explicit opening replaces
    the collection, comparison choices and operator notes. Cancel leaves all
    current work unchanged. All reopened observations retain the existing
-   **Local review file (unverified; not refreshed)** label.
+   **Local review file (unverified, not refreshed)** label.
 7. Choose **Export investigation report** for a UTF-8 plain-text file containing
    the summary, each exact request ID, recorded display metadata, original
    observation context, per-request notes and the current comparison, if valid.
-   Reopen the JSON to edit later; the text report is a one-way readable export.
+   Reopen the JSON to edit later. The text report is a one-way readable export.
 
 The report includes every kept observation, regardless of the current retained
 page or filters. A comparison follows the current differences-only checkbox and
 uses the existing candidate-minus-baseline rules. Unknown fields and ambiguous
-zero cost/timing stay non-comparable. Costs remain estimates; no report is a bill,
+zero cost/timing stay non-comparable. Costs remain estimates. No report is a bill,
 causal diagnosis, signed evidence, authenticated approval or incident closure.
 Each multiline value is visibly indented so operator text stays within its labeled
 section. The report does not recalculate aggregate usage or fetch newer records.
@@ -336,7 +336,7 @@ section. The report does not recalculate aggregate usage or fetch newer records.
   is used. Clearing removes all annotations and observations from this tab.
 - Summary text can be drafted before keeping a request, but saving/exporting an
   investigation requires at least one kept observation. Removing the last
-  observation retains the summary in the tab; keep another request or copy the
+  observation retains the summary in the tab. Keep another request or copy the
   text yourself before leaving. No automatic recovery is provided.
 - Changed live details, pagination, filters and failed refreshes never replace
   the kept metadata or notes. A newly selected file does not replace work until
@@ -348,10 +348,10 @@ A file without any nonempty annotation keeps the existing
 `moongate.request-review.v1` format. Annotated files without route evidence use
 `moongate.request-review.v2`, with the same scope, observations and comparison,
 plus `annotations: { summary, notes: [{ requestId, text }] }`. Each note refers to
-one contained exact request ID; IDs must be unique within notes. The summary is
+one contained exact request ID. IDs must be unique within notes. The summary is
 text, and empty notes are omitted. Version 1 remains readable and opens with empty
 annotations. Older application versions that only know version 1 cannot open
-annotated version 2 files; keep this version to resume them.
+annotated version 2 files. Keep this version to resume them.
 
 A summary is limited to 8,000 UTF-16 code units, and each note to 4,000. The
 serialized summary and note entries together must fit 128 KiB. If an edit exceeds
@@ -379,7 +379,7 @@ This is executable dashboard JavaScript and DOM-state coverage. No real browser
 layout, native gateway, provider, authenticated operator, incident outcome,
 billing reconciliation or full-product journey is qualified. Native-route tests
 remain skipped without their separately authorized host. R50 remains the last
-fully verified cumulative baseline; R51–55 remain separate.
+fully verified cumulative baseline. R51–55 remain separate.
 
 ## Combine saved investigations without replacing current work
 
@@ -398,22 +398,22 @@ for the merge itself. Normal dashboard loading still uses its configured gateway
    to one real request. Do not merge unrelated gateways merely because IDs look
    different or similar.
 4. If the preview is eligible, choose **Merge saved review into collection**.
-   Current observations stay in order; new exact IDs append in file order. Current
-   comparison choices stay selected, including empty choices; the file's
+   Current observations stay in order. New exact IDs append in file order. Current
+   comparison choices stay selected, including empty choices. The file's
    comparison choices are ignored. Select another comparison explicitly if needed.
 5. Inspect or edit the combined notes, compare the requests, and use **Save review
    JSON** to download the combined investigation. It reopens through the same
    version 1/2 workflow. **Export investigation report** includes the combined
-   notes; collection CSV remains metadata-only. Original files are never modified.
+   notes. Collection CSV remains metadata-only. Original files are never modified.
 
 ### What the preview means
 
-- New observations are marked **Local review file (unverified; not refreshed)**.
+- New observations are marked **Local review file (unverified, not refreshed)**.
   Current observations keep their existing provenance and original capture context.
 - IDs match exactly, with case preserved. If an ID already exists and all 19
   displayed metadata values are equal, the current observation is kept once.
-  Its capture time, page and query win even when the imported context differs;
-  the alternate capture context is not retained. Equal fields are not proof of
+  Its capture time, page and query win even when the imported context differs.
+  The alternate capture context is not retained. Equal fields are not proof of
   equivalent workloads, authenticity, current state or settled charges.
 - A missing note can be filled from the file. Identical note text is kept once.
   Different nonempty notes for an overlapping ID block the whole merge.
@@ -427,7 +427,7 @@ for the merge itself. Normal dashboard loading still uses its configured gateway
   The preview identifies each conflicting ID and whether its metadata or notes
   differ. No nonconflicting observations or notes are imported until all conflicts
   are resolved. MoonGate never chooses the newer timestamp as the correct value.
-- The combined collection must fit 100 observations and 2 MiB; the combined
+- The combined collection must fit 100 observations and 2 MiB. The combined
   summary must fit 8,000 UTF-16 code units, and all annotations 128 KiB. Existing
   per-note and source-file limits still apply. No truncation or partial import
   happens when a combined limit is exceeded.
@@ -435,19 +435,19 @@ for the merge itself. Normal dashboard loading still uses its configured gateway
 To resolve a conflict, inspect both original reviews and save your current work
 before removing anything. You can edit a current note to the agreed exact text,
 or explicitly remove its current observation and note if you want to use the
-file's version instead. Removal also clears any comparison choice for that ID;
-merging does not silently select the imported replacement. Shorten summaries or
+file's version instead. Removal also clears any comparison choice for that ID.
+Merging does not silently select the imported replacement. Shorten summaries or
 remove saved observations to resolve capacity limits. The preview and button
 eligibility update as current notes and observations change. Use **Cancel file
 choice** to abandon the merge without changing current work, or choose another
 file. Every new file choice requires a fresh namespace confirmation. The existing
 **Open saved review (replace collection)** action remains available when full
-replacement is actually intended; it does not perform a merge.
+replacement is actually intended. It does not perform a merge.
 
 Merge never fetches or replays a request, changes retained gateway usage, verifies
 annotations, or modifies routing. Imported allowed strings and notes are rendered
 as literal text, but are not automatically redacted. Review all content before
-sharing. Reload still discards unsaved work; there is no browser storage,
+sharing. Reload still discards unsaved work. There is no browser storage,
 automatic file write, cross-gateway reconciliation or authenticated audit trail.
 Unknown measures and ambiguous zero-cost/timing values retain their prior meaning.
 
@@ -467,7 +467,7 @@ limits, unknown values and literal operator text. These are synthetic dashboard
 JavaScript/DOM-state tests. They do not qualify real browser layout, a native
 MoonBit gateway, authenticated operators, live provider requests, incident
 outcomes, billing or full-product execution. Native-route tests remain separately
-gated. R50 remains the last fully verified cumulative baseline; R51–55 are separate.
+gated. R50 remains the last fully verified cumulative baseline. R51–55 are separate.
 
 
 ## Find observations and save a focused subset
@@ -475,7 +475,7 @@ gated. R50 remains the last fully verified cumulative baseline; R51–55 are sep
 An investigation can contain several unrelated incidents after collecting or
 merging reviews. Use **Find observations and save a focused subset** to prepare a
 small review for one issue without deleting the rest of your work. This runs
-locally on the kept observations, including reopened files; it does not search
+locally on the kept observations, including reopened files. It does not search
 other retained pages or contact a provider.
 
 1. Keep or reopen the observations you need. Enter a provider, model, request ID,
@@ -496,7 +496,7 @@ other retained pages or contact a provider.
    it may describe excluded requests. Explicitly check **Include the entire
    investigation summary** only when that whole text belongs in the handoff.
    Notes and the optional summary are unverified operator text, not automatically
-   redacted; inspect them before sharing.
+   redacted. Inspect them before sharing.
 5. Choose **Save subset review JSON** to download
    `moongate-request-subset.json`. This is a partial investigation containing only
    checked observations, including selections hidden by the search. The full
@@ -514,12 +514,12 @@ whitespace. It matches each of the 19 displayed metadata values or the request's
 note independently. It does not interpret regular expressions, split search
 words, search the global summary, or search observation capture timestamps/query
 context. Request identity stays exact and case-sensitive even when search matches
-both variants. An empty search shows all entries; their collection order is kept.
+both variants. An empty search shows all entries. Their collection order is kept.
 
 **Save review JSON**, **Export selected collection CSV** and **Export investigation
 report** still export the whole collection regardless of search or subset choices.
 Only **Save subset review JSON** narrows the export. It is disabled for an empty
-selection. Adding new kept or merged observations leaves them unchecked; existing
+selection. Adding new kept or merged observations leaves them unchecked. Existing
 selections survive navigation, failed refresh, file staging/canceling and merges.
 Removing an observation also clears its choice, so recapturing that ID does not
 silently reselect it. Explicitly opening a replacement review or clearing the
@@ -528,11 +528,11 @@ summary resets its inclusion checkbox. Selection/search are in-tab controls and
 are not persisted in either review-file format.
 
 Subset files use the same v1/v2/v3 selection rules and its fixed “Selected
-observations only; not complete history, current gateway evidence, or a billing
+observations only. Not complete history, current gateway evidence, or a billing
 statement” scope. Exact IDs, allowlisted metadata, original capture times, source
 pages and query descriptions are copied unchanged. Only selected-ID notes are
 included. A comparison selector is retained only if its exact ID is contained in
-the subset; a missing side becomes empty so reopening asks for another explicit
+the subset. A missing side becomes empty so reopening asks for another explicit
 choice. The original comparison is unchanged. Unknown measures, ambiguous zero
 cost/timing and estimated costs retain their original display strings.
 
@@ -541,7 +541,7 @@ relationship to the original review. Keep a full review separately if that
 context is needed. It does not redact selected labels, IDs, query text or notes,
 authenticate facts, replay requests, send a handoff to someone, or mutate gateway
 usage. Existing collection, annotation and file bounds apply. Reload still loses
-unsaved work; there is no automatic browser persistence.
+unsaved work. There is no automatic browser persistence.
 
 ### Focused subset verification
 
@@ -558,5 +558,5 @@ edits, incomplete comparison references, merge/replacement/recapture, failed
 refreshes and literal Unicode strings. This qualifies the synthetic JavaScript
 DOM-state workflow only. Browser rendering and keyboard interaction, native
 gateway execution, real providers, billing and complete product execution remain
-unqualified. R50 remains the last fully verified cumulative baseline; R51–55
+unqualified. R50 remains the last fully verified cumulative baseline. R51–55
 remain separate.

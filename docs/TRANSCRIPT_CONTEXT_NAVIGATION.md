@@ -6,14 +6,14 @@ parses the explicit input. It does not call a model or add client history.
 
 1. Enter literal text under **Find text**, optionally select a speaker.
 2. Read the matching messages with highlighted literal text and their original
-   source positions. Search is Unicode case-insensitive; it does not accept regex.
+   source positions. Search is Unicode case-insensitive. It does not accept regex.
 3. Select **Match with 2 nearby messages** or **Match with 5 nearby messages**.
    The reader displays that many messages on each side of the current matching
    message, clipped to the beginning/end of the opened transcript. This restores
    the surrounding question, tool result, and reply without changing the filter.
 4. Use **Next match** and **Previous match** to move through matches in source
    order. Navigation stops at the boundaries. The current match is outlined and
-   labeled; messages outside the filter are explicitly labeled nearby context.
+   labeled. Messages outside the filter are explicitly labeled nearby context.
 5. Return to **Matching messages** to see the complete filtered result again.
 
 **Downloads are the matching set, not the context window.** The buttons say

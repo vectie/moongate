@@ -12,15 +12,15 @@ Open **Usage → Usage File Explorer** to review a temporary exported usage file
 
 A row requires a nonempty model and numeric input/output token counts or a total token count. CamelCase and snake_case are accepted for `appType`, `providerId`, `requestId`, `inputTokens`, `outputTokens`, `totalTokens`, `totalCostUsd`, and `createdAt`. Numeric strings are accepted for counts and USD. `app`, `provider`, `modelName` / `model_name`, `id`, `costUsd` / `cost_usd`, and `estimatedCostUsd` are aliases. Missing app/provider labels become `Unknown`.
 
-`createdAt` / `created_at` / `timestamp` can be Unix **seconds** or an ISO timestamp with an explicit `Z` or numeric offset; `date` can be `YYYY-MM-DD`. Exported rows retain the normalized UTC date rather than the original timestamp. Missing or unreadable dates appear as undated and are excluded when a date filter is active. Timestamps without zones and epoch milliseconds are not supported.
+`createdAt` / `created_at` / `timestamp` can be Unix **seconds** or an ISO timestamp with an explicit `Z` or numeric offset. `date` can be `YYYY-MM-DD`. Exported rows retain the normalized UTC date instead of the original timestamp. Missing or unreadable dates appear as undated and are excluded when a date filter is active. Timestamps without zones and epoch milliseconds are not supported.
 
-Total tokens use explicit `totalTokens` when supplied, otherwise input plus output. Cache-token breakdowns and other extra request fields are not retained. Costs are file-supplied estimates in USD; missing, null or unreadable costs remain unknown, while an explicit zero stays zero. Known estimated USD excludes unknown costs and is always accompanied by a missing-cost count. The explorer does not infer prices or currency conversions from the live catalog.
+Total tokens use explicit `totalTokens` when supplied, otherwise input plus output. Cache-token breakdowns and other extra request fields are not retained. Costs are file-supplied estimates in USD. Missing, null or unreadable costs remain unknown, while an explicit zero stays zero. Known estimated USD excludes unknown costs and is always accompanied by a missing-cost count. The explorer does not infer prices or currency conversions from the live catalog.
 
 ## Explore and keep the result
 
-The report includes request/token totals, known estimated USD, missing-cost and undated counts, and breakdowns by app, provider, model and UTC day. The page displays the first 100 filtered rows; totals and downloads include every filtered row. A source envelope whose total exceeds its available rows is clearly labeled partial. The reader does not fetch missing pages or extrapolate their totals.
+The report includes request/token totals, known estimated USD, missing-cost and undated counts, and breakdowns by app, provider, model and UTC day. The page displays the first 100 filtered rows. Totals and downloads include every filtered row. A source envelope whose total exceeds its available rows is clearly labeled partial. The reader does not fetch missing pages or extrapolate their totals.
 
-Download filtered JSON for reopening, or the readable text report for project notes. The JSON is normalized, not a lossless copy of the source. It includes source row-count provenance, so a filtered subset still reports its original source total after reopening. A zero-match filter can also be exported. Editing source or filters immediately invalidates prior downloads; apply again before exporting.
+Download filtered JSON for reopening, or the readable text report for project notes. The JSON is normalized, not a lossless copy of the source. It includes source row-count provenance, so a filtered subset still reports its original source total after reopening. A zero-match filter can also be exported. Editing source or filters immediately invalidates prior downloads. Apply again before exporting.
 
 ## Offline CLI
 
@@ -31,7 +31,7 @@ moongate usage preview --file filtered.json --report > usage-report.txt
 moongate usage preview --file examples/usage/requests.jsonl
 ```
 
-No running gateway, account or provider is needed by this CLI command. The UI submits the chosen text to its configured MoonGate gateway's stateless `POST /usage/preview` endpoint using the existing control-plane authentication. Source files and persistent TrafficStats/session usage are never modified. Files are held in the page until cleared, replaced or the page is closed; no browser storage is used.
+No running gateway, account or provider is needed by this CLI command. The UI submits the chosen text to its configured MoonGate gateway's stateless `POST /usage/preview` endpoint using the existing control-plane authentication. Source files and persistent TrafficStats/session usage are never modified. Files are held in the page until cleared, replaced or the page is closed. No browser storage is used.
 
 Limits: 4 MiB of UTF-8 text and 10,000 rows per import. Malformed JSON/CSV or invalid request rows fail the whole import with an actionable error. Spreadsheet workbooks, aggregate-only billing tables and live provider downloads are outside this reader. Use the provided synthetic `examples/usage/requests.json` (partial page, mixed aliases, known/zero/unknown costs), `requests.jsonl`, and `requests.csv` to try the workflow.
 
@@ -46,21 +46,21 @@ moongate usage preview --file filtered.json --report > report.txt
 ```
 
 The header needs `model` and at least one token-count column. The aliases above
-are accepted; header whitespace is trimmed, while cell text is preserved.
+are accepted. Header whitespace is trimmed, while cell text is preserved.
 Quoted commas, doubled quotes, quoted newlines, CRLF/LF and a UTF-8 BOM work.
 Every row must have exactly the header's cell count. Duplicate recognized
 columns (including aliases), malformed quoting and extra blank rows reject the
 whole import. A header-only CSV produces an empty preview. Semicolon/tab
 delimiters and Excel `sep=` preambles are unsupported.
 
-Only recognized fields are retained; other columns are discarded. An empty cell
-omits the value. Missing costs remain unknown, and `0` remains a known zero;
-missing input/output tokens remain missing while totals follow the rules above.
+Only recognized fields are retained. Other columns are discarded. An empty cell
+omits the value. Missing costs remain unknown, and `0` remains a known zero.
+Missing input/output tokens remain missing while totals follow the rules above.
 Amounts must already be USD estimates. No currency conversion, price lookup or
 provider bill reconciliation occurs. CSV date cells support `YYYY-MM-DD` or ISO
 timestamps with an explicit zone, not numeric Unix timestamps or spreadsheet
 serial dates. Invalid dates become undated, as in the JSON reader. Token counts
-must be whole nonnegative values within the existing safe-number range; malformed
+must be whole nonnegative values within the existing safe-number range. Malformed
 costs remain unknown. Formula cells are never evaluated.
 
 For a small offline review companion, build `cmd/import_usage_csv`. Its first
@@ -78,8 +78,8 @@ import_usage_csv "$(cat preview.json)" --report > report.txt
 Use only synthetic or scrubbed text with this companion because process
 arguments are visible. For private files use the main CLI's `--file` option or
 the file picker. Importing and reviewing never send provider requests or change
-persistent usage. The low-level `usage_csv.to_json` API converts only CSV shape;
-the preview implementation additionally validates row values.
+persistent usage. The low-level `usage_csv.to_json` API converts only CSV shape.
+The preview implementation additionally validates row values.
 
 ## Import OpenAI Batch results
 
@@ -101,8 +101,8 @@ for independent UTC windows, output fields and interpretation limits.
 
 Use `moongate usage merge --scope NAME --file FILE --file FILE [--report]` to
 combine saved pages from one request-ID namespace. Identical normalized IDs count
-once and conflicting rows reject the whole merge. The result can be reopened here;
-unknown source coverage and scope survive filtering and re-export. Detailed merge
+once and conflicting rows reject the whole merge. The result can be reopened here.
+Unknown source coverage and scope survive filtering and re-export. Detailed merge
 provenance is retained only in the original merged artifact. See
 [Merge overlapping usage exports](usage-merge.md) for identity requirements and limits.
 
@@ -110,7 +110,7 @@ For latency samples in original exports, use the offline [latency profile](usage
 
 ## Anthropic Batch exports
 
-Convert a saved Message Batches result JSONL file with `import_batch_usage --format anthropic --file results.jsonl`, then open its JSON here. Complete rows include all three input-token categories; absent cache telemetry remains incomplete rather than becoming zero. See [Anthropic Batch usage review](anthropic-batch-usage.md).
+Convert a saved Message Batches result JSONL file with `import_batch_usage --format anthropic --file results.jsonl`, then open its JSON here. Complete rows include all three input-token categories. Absent cache telemetry remains incomplete instead of becoming zero. See [Anthropic Batch usage review](anthropic-batch-usage.md).
 
 ## Saved Ollama response captures
 

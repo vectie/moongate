@@ -20,14 +20,14 @@ Use a new output filename, never any input path: shell redirection truncates its
 output before the command runs. Check the exit code. The companion writes errors
 to stderr and produces no partial artifact on stdout when any input is invalid.
 All included examples are synthetic. The example JSON and complete stream total
-37 recorded tokens across two captures; all their costs are unknown. Interrupted
+37 recorded tokens across two captures. All their costs are unknown. Interrupted
 and errored captures add no inferred final usage.
 
 Open `usage.json` with the existing Usage File Explorer to filter by app,
 provider, model or inclusive UTC day and inspect groups. Existing `usage price`
 can apply a separately supplied hypothetical rate card to complete imported
-rows; import itself never estimates charges. The root CLI dispatcher is wired
-and type-checked; this round's runtime evidence uses the small native companions.
+rows. Import itself never estimates charges. The root CLI dispatcher is wired
+and type-checked. This round's runtime evidence uses the small native companions.
 
 ## Supported saved formats
 
@@ -45,7 +45,7 @@ JSON can be pretty-printed. SSE supports LF/CRLF, comments, ignored `event`,
 Only `data:` payloads are interpreted. A blank line terminates an SSE event.
 A final event without its blank-line terminator may be read, but an unframed
 `[DONE]` at EOF does not establish completion. Malformed/truncated JSON rejects
-all supplied inputs; the reader never guesses the missing bytes.
+all supplied inputs. The reader never guesses the missing bytes.
 
 Arrays, response NDJSON, HTTP headers, terminal logs, OpenAI Responses events,
 legacy text Completions, and nonmatching vendor-specific variants are outside
@@ -55,7 +55,7 @@ saved shape does not establish the endpoint or provider's actual identity.
 The streaming usage shape follows the [OpenAI Chat Completions
 reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events):
 with usage enabled, the final usage object is on an empty-choices chunk before
-`[DONE]`; interrupted streams may lack that object. This reader conservatively
+`[DONE]`. Interrupted streams may lack that object. This reader conservatively
 requires both the final marker and choice finishes before importing its totals.
 
 ## Completion and unknown usage
@@ -71,7 +71,7 @@ Every file has a capture outcome:
 
 These states describe captured protocol termination. A `length`, `content_filter`,
 `tool_calls` or `function_call` finish is preserved and may require application
-follow-up. `stop` is also preserved; other finish strings become `unrecognized`.
+follow-up. `stop` is also preserved. Other finish strings become `unrecognized`.
 A completed capture does not prove the answer is useful or every expected choice
 was captured: the reader has no original request's `n` setting.
 
@@ -82,14 +82,14 @@ rows. Their sum must be consistent. Missing values never become zero. Explicit
 zero is retained. Valid observed metrics from interrupted captures remain in
 `observedUsage` solely for diagnosis and contribute no inferred final tokens.
 
-Counts must be exact nonnegative integers no greater than 9007199254740991;
-quoted numbers and rounded fractional values reject. Per-request sums and the
+Counts must be exact nonnegative integers no greater than 9007199254740991.
+Quoted numbers and rounded fractional values reject. Per-request sums and the
 combined imported sum must also be safe. Cache, reasoning and other detail
 subsets are omitted, never added to these totals. Every imported cost is null,
 including when a capture's arbitrary fields contain a price.
 
 `created` is an optional nonnegative integer Unix timestamp in seconds. Present
-values must agree across a stream. It is the sole date source; absent or
+values must agree across a stream. It is the sole date source. Absent or
 unrepresentable dates remain undated. Filename and download times are not used.
 
 ## Identity, coverage and data handling
@@ -98,10 +98,10 @@ Captured response IDs become `requestId` in imported rows. They must stay
 constant within a stream. A repeated nonempty ID across supplied files rejects
 the operation: select one capture of that request, or review separate provider
 sources separately. No silent first/last-wins merge or identity invention occurs.
-All files in one invocation share the operator's `--app` and `--provider` labels;
-defaults are `chat-capture` and `openai-compatible-export`.
+All files in one invocation share the operator's `--app` and `--provider` labels.
+Defaults are `chat-capture` and `openai-compatible-export`.
 
-`sourceTotal` counts the supplied captures; `total`/`importedRows` count only
+`sourceTotal` counts the supplied captures. `total`/`importedRows` count only
 complete usage rows. The output always sets `sourceCoverageUnknown: true`, so
 an empty row list or a zero known token subtotal is not evidence of no activity.
 The `chatCaptureImport` section records state counts and every capture outcome,
@@ -119,8 +119,8 @@ coverage flags but drops capture-specific diagnostics and indexes. Keep the
 original imported artifact for the excluded outcomes and source correlation.
 The combined input limit is 4 MiB UTF-8, up to 100 files, and 10,000 response
 objects. Each SSE capture is also capped at 10,000 events. Output is capped at
-4 MiB so it can be reopened; split the set into smaller reviews if needed.
+4 MiB so it can be reopened. Split the set into smaller reviews if needed.
 
 No live provider, gateway dispatch, browser or spreadsheet UI was exercised.
-This is focused offline evidence only; it does not qualify a live route or
+This is focused offline evidence only. It does not qualify a live route or
 change the product's cumulative qualification.

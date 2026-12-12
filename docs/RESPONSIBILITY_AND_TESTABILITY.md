@@ -35,8 +35,8 @@ See [CAPABILITY_REGISTRY.md](CAPABILITY_REGISTRY.md) and
 
 The visible source predates the preferred `ui/rabbita-moongate` location. This
 mapping is explicit so moving files is not confused with feature progress.
-Large gateway and command files remain a reviewed extraction backlog; new
-provider or UI policy should go into cohesive files and packages rather than
+Large gateway and command files remain a reviewed extraction backlog. New
+provider or UI policy should go into cohesive files and packages instead of
 expanding those files further.
 
 ## Operations package boundary
@@ -46,7 +46,7 @@ and deterministic policy arithmetic. Root gateway files adapt request logs,
 provider state and the control-token-protected HTTP surface to those contracts.
 High-cardinality request, attempt, provider-chain and session evidence may be
 present in review records, but Prometheus labels stay limited to stable app and
-provider identities. Raw session keys are never stored; session stickiness uses
+provider identities. Raw session keys are never stored. Session stickiness uses
 a bounded derived digest.
 
 Decision vocabularies are closed wire enums: routing mode/reason,

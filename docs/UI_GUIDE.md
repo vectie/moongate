@@ -1,11 +1,11 @@
 # MoonGate UI guide
 
-MoonGate sits between AI apps on your Mac and AI providers. An app sends its request to MoonGate's local address; MoonGate then sends it to the provider you selected. This gives several apps one place for provider setup, routing, request history, and usage.
+MoonGate sits between AI apps on your Mac and AI providers. An app sends its request to MoonGate's local address. MoonGate then sends it to the provider you selected. This gives several apps one place for provider setup, routing, request history, and usage.
 
 If you are new to MoonGate, use this order:
 
 1. Open **Providers**, choose a preset, enter the provider's API key or use OAuth, choose a model, and **Save Provider**.
-2. Choose **Connect app** or open **Apps → List**. **Test Provider** is optional; it runs an inference and may use quota.
+2. Choose **Connect app** or open **Apps → List**. **Test Provider** is optional. It runs an inference and may use quota.
 3. Choose the provider, read the first choice or queue order below it, then **Connect App**. MoonDesk and MoonClaw in one workspace share a choice. Expand the impact note to check service and workspace configuration. Disconnecting the workspace does not edit Codex.
 4. Check **Apps → Graph** for configuration and the separate manual-test result. For manual clients, copy the address from **Apps → Manual setup** into the client.
 5. Send a message from your app. **Overview → Inspect request** shows the relevant model round. **Requests** retains individual records and **Usage** shows totals.
@@ -16,7 +16,7 @@ The sidebar has six destinations: **Overview**, **Providers**, **Apps**,
 **Requests**, **Usage**, and **Advanced**. Operations, resilience, suite
 diagnostics and help live under Advanced. Transcript reading opens from
 Requests and provides a return button. Existing direct page links still work.
-Only the active page's data is refreshed; request investigations and policy
+Only the active page's data is refreshed. Request investigations and policy
 drafts use explicit reloads. Provider changes preserve unsaved form edits.
 
 ### Overview
@@ -42,7 +42,7 @@ scenarios** to compare the most recent results. Nothing on this page calls a mod
 In **Providers → Advanced provider options**, select the billing source if
 known. This is your classification, not evidence of a subscription debit.
 Daily and monthly limits use local calendar time and known USD estimates.
-Leave a field blank to clear it. **Warn only** keeps the route eligible;
+Leave a field blank to clear it. **Warn only** keeps the route eligible.
 **Stop new requests** excludes it once recorded spend reaches the threshold.
 Existing limits without a mode keep their policy-only behavior until changed.
 Concurrent requests can finish after the threshold. Missing prices, incomplete
@@ -56,7 +56,7 @@ endpoint or model mapping makes older results history, not proof of recovery.
 
 With updated MoonClaw and MoonDesk, a slow local call shows progress next to
 Stop. **View in MoonGate** opens that call, even if another one finished more
-recently. Forwarding means the gateway started sending output; it does not
+recently. Forwarding means the gateway started sending output. It does not
 measure when the screen painted. No matching request is not proof of queuing.
 After the retained detail expires, the link cannot reconstruct it.
 
@@ -75,7 +75,7 @@ Use App Bindings after configuring a provider. It separates four facts that were
 - **Connected** means the saved wiring was read back, the chosen provider is available for routing and the local route is running. This does not certify the upstream.
 - **Manual setup** means MoonGate does not yet have a safe automatic configuration writer for that app.
 
-MoonDesk, MoonClaw, Codex, and Claude Desktop support automatic binding. MoonDesk appears first and consumes providers from the shared OpenClaw scope through its initialized MoonClaw runtime. MoonBook and MoonTown have explicit manual setup entries; their template availability does not claim automatic installation detection or binding.
+MoonDesk, MoonClaw, Codex, and Claude Desktop support automatic binding. MoonDesk appears first and consumes providers from the shared OpenClaw scope through its initialized MoonClaw runtime. MoonBook and MoonTown have explicit manual setup entries. Their template availability does not claim automatic installation detection or binding.
 
 “Detected command-line apps” means programs such as Codex, Claude, Gemini, and OpenCode installed on the Mac. MoonGate checks them so it knows which configurations it can support. They are not extra MoonGate features and you do not need to install every one.
 
@@ -86,7 +86,7 @@ When **Queue order** appears, the first eligible queue entry gets it, even if
 you just selected a different provider. This can use a pay-per-use account
 before a subscription. **Edit order → Move to first** changes the shared
 priority immediately. A routing policy can instead choose by session or
-load; the preview lists possible sources, not a promise of the next result.
+load. The preview lists possible sources, not a promise of the next result.
 
 **Backup and failure handling → Show advanced failure controls** shows which
 provider and billing source would be used with backup on and off. Turning
@@ -110,24 +110,24 @@ Use Connection Graph after Providers and App Bindings. It shows one lane for eve
 Use **Fix Providers** or **Fix App Bindings** from the graph to return to the missing step, then refresh the graph.
 
 Each app shows its selected path first. Expand **Other saved providers** to
-inspect alternatives; those routes do not become selected merely by opening
+inspect alternatives. Those routes do not become selected merely by opening
 them. Expansion is retained during refresh.
 
 ### Providers
 
 Use Providers to add, edit, test, delete, or pause an upstream provider account. It never claims to connect an app.
 
-The table shows credentials, availability, and the saved configuration's last test. **Test Provider** requires completed model output, not just HTTP 200. It reports HTTP status, model, latency and time. Changing the endpoint, protocol, model or credentials invalidates that test. Renaming, notes, and pausing do not. Results stay in this window until reload, without a forced expiry or background paid retest. After external credential changes, test again. An empty test state never means the app is disconnected.
+The table shows credentials, availability, and the saved configuration's last test. **Test Provider** requires completed model output, beyond an HTTP 200. It reports HTTP status, model, latency and time. Changing the endpoint, protocol, model or credentials invalidates that test. Renaming, notes, and pausing do not. Results stay in this window until reload, without a forced expiry or background paid retest. After external credential changes, test again. An empty test state never means the app is disconnected.
 
-After saving an OpenAI-compatible or Anthropic API-key provider, use **Refresh models** to fetch its model IDs with the key already held by MoonGate. Choose an ID to fill **Default Model**, then use **Save Provider** to retain it. Save changed connection settings before discovery. OAuth-managed and Gemini Native providers retain manual model entry. Empty, unsupported, and unavailable catalogs leave the model unchanged and can be retried. Catalog discovery does not test inference, certify availability, change the active provider, or bind an app; **Test Provider** and **App Bindings** remain separate actions.
+After saving an OpenAI-compatible or Anthropic API-key provider, use **Refresh models** to fetch its model IDs with the key already held by MoonGate. Choose an ID to fill **Default Model**, then use **Save Provider** to retain it. Save changed connection settings before discovery. OAuth-managed and Gemini Native providers retain manual model entry. Empty, unsupported, and unavailable catalogs leave the model unchanged and can be retried. Catalog discovery does not test inference, certify availability, change the active provider, or bind an app. **Test Provider** and **App Bindings** remain separate actions.
 
-The preset picker includes DeepSeek, OpenRouter, Fireworks AI, SiliconFlow, Qwen Token Plan, Qwen Pay-As-You-Go, Google Gemini, Anthropic, OpenAI, Z.AI/GLM, and Moonshot/Kimi. Choose a preset to fill the endpoint and protocol automatically. Internal ID, request scope, protocol overrides and JSON template loading are secondary options. OpenRouter has one preset; its Model field suggests `openrouter/free` and named free variants, and also accepts manual IDs. Save before discovering more upstream model IDs.
+The preset picker includes DeepSeek, OpenRouter, Fireworks AI, SiliconFlow, Qwen Token Plan, Qwen Pay-As-You-Go, Google Gemini, Anthropic, OpenAI, Z.AI/GLM, and Moonshot/Kimi. Choose a preset to fill the endpoint and protocol automatically. Internal ID, request scope, protocol overrides and JSON template loading are secondary options. OpenRouter has one preset. Its Model field suggests `openrouter/free` and named free variants, and also accepts manual IDs. Save before discovering more upstream model IDs.
 
-For **Google Gemini**, create a key at [Google AI Studio](https://aistudio.google.com/apikey), choose the Google Gemini preset, paste the key and save. The default model is `gemini-4-hydrogen`; suggestions also include `gemini-4-neon`, `gemini-4-carbon`, and `gemini-4-argon`. Moon apps and other OpenAI-style clients use Google's `/v1beta/openai` Chat endpoint. The Gemini client uses the native endpoint. Saved providers are not silently migrated: select the updated preset when creating a new setup, or review the protocol and model explicitly when editing. **Refresh models** on the Chat provider discovers account-visible model IDs; suggestions alone do not prove access. Connection tests for Gemini 3/4 allow up to 2,048 output/thinking tokens with low thinking effort so reasoning does not exhaust the old eight-token budget before returning text. A test is an explicit inference request and may consume quota.
+For **Google Gemini**, create a key at [Google AI Studio](https://aistudio.google.com/apikey), choose the Google Gemini preset, paste the key and save. The default model is `gemini-4-hydrogen`. Suggestions also include `gemini-4-neon`, `gemini-4-carbon`, and `gemini-4-argon`. Moon apps and other OpenAI-style clients use Google's `/v1beta/openai` Chat endpoint. The Gemini client uses the native endpoint. Saved providers are not silently migrated: select the updated preset when creating a new setup, or review the protocol and model explicitly when editing. **Refresh models** on the Chat provider discovers account-visible model IDs. Suggestions alone do not prove access. Connection tests for Gemini 3/4 allow up to 2,048 output/thinking tokens with low thinking effort so reasoning does not exhaust the old eight-token budget before returning text. A test is an explicit inference request and may consume quota.
 
 Connect that one Google provider to MoonDesk. All four Gemini 4 models then
-appear together in MoonDesk's model picker. Choose a model per conversation;
-you do not need to replace the provider default or create four providers.
+appear together in MoonDesk's model picker. Choose a model per conversation.
+You do not need to replace the provider default or create four providers.
 Concurrent chats keep their explicit model IDs. The picker advertises routing
 support, not account quota: HTTP 429 requires checking Google's quota/billing,
 and HTTP 503/high demand requires trying again when Google has capacity.
@@ -135,10 +135,10 @@ and HTTP 503/high demand requires trying again when Google has capacity.
 MoonDesk also has a **Connect a model** import dialog, currently opened by
 **Scan connection QR** in Code assistance/Book tools. It accepts pasted
 connection settings as well as QR input. Imported connections pass through
-MoonClaw to MoonGate for storage and routing; this is not a full provider
+MoonClaw to MoonGate for storage and routing. This is not a full provider
 management page. Use MoonGate's Providers page for its full editing controls.
 
-OpenRouter still requires an OpenRouter API key for free models. “Free” means the selected model reports zero token prices; it does not mean anonymous requests are accepted. Free model availability can change, so use **Refresh Built-ins** after upgrading MoonGate, save the provider, and run **Test Provider**.
+OpenRouter still requires an OpenRouter API key for free models. “Free” means the selected model reports zero token prices. It does not mean anonymous requests are accepted. Free model availability can change, so use **Refresh Built-ins** after upgrading MoonGate, save the provider, and run **Test Provider**.
 
 MoonDesk, MoonClaw, MoonBook and MoonTown share the OpenClaw provider scope. Codex remains a separate app scope. The upstream protocol is independent: a Moon app can use a Codex OAuth or Ark provider through MoonGate's conversion layer. Templates never contain API keys.
 
@@ -160,7 +160,7 @@ metadata and exports.
 **Not sent** means MoonGate stopped the request locally. It isn't an upstream
 failure. For an estimated spending limit, **Overview → View limits** opens the
 saved provider. Check the limit before making another request. **Read again**
-only fetches the original record; it never retries inference.
+only fetches the original record. It never retries inference.
 
 **Billing or access change not allowed** means the available alternatives
 would cross a billing or sign-in boundary without permission. Check **Edit
@@ -170,7 +170,7 @@ requests, without retrying the blocked message or adding a paid provider.
 
 One request is a model round, not a completed user task. **HTTP status** and
 **Model outcome** can disagree: a stream can fail after HTTP 200. **Tool call
-returned** means the model proposed a call; **Tool result sent** means a request
+returned** means the model proposed a call. **Tool result sent** means a request
 contained a result, not that the task succeeded. **First event** can be a role
 frame. **First output** is meaningful text or tool data. **Duration** ends at
 MoonGate, not when the client finishes rendering.
@@ -182,12 +182,12 @@ balance. Historical rows without protocol evidence do not prove completion.
 
 Open **Investigation** to keep selected details and notes, save/reopen an
 investigation, or choose another review and **Merge saved review into collection**.
-Inspect the merge preview and confirm a common request-ID namespace first;
-conflicts block replacement. See the [request investigation guide](RETAINED_REQUEST_EXPLORER.md#combine-saved-investigations-without-replacing-current-work).
+Inspect the merge preview and confirm a common request-ID namespace first.
+Conflicts block replacement. See the [request investigation guide](RETAINED_REQUEST_EXPLORER.md#combine-saved-investigations-without-replacing-current-work).
 
 For a focused handoff, search kept metadata or notes, check **Include in subset**
 on the relevant requests, and use **Save subset review JSON**. Hidden checked
-requests remain included and are listed in the preview; your full investigation
+requests remain included and are listed in the preview. Your full investigation
 stays intact. The global summary is excluded unless you opt in. See
 [focused subsets](RETAINED_REQUEST_EXPLORER.md#find-observations-and-save-a-focused-subset).
 
@@ -201,11 +201,11 @@ Use Usage to review totals for a time range or AI app. It shows request count, e
 
 Use Operations to answer “can MoonGate route this provider request safely?”
 
-1. Review p50/p95/p99 latency, first-token time, in-flight requests, quota state, circuit state, failovers, storage health and evidence freshness. `Not implemented` means the gateway has no real queue; it is not a zero-depth guarantee.
+1. Review p50/p95/p99 latency, first-token time, in-flight requests, quota state, circuit state, failovers, storage health and evidence freshness. `Not implemented` means the gateway has no real queue. It is not a zero-depth guarantee.
 2. Select an app and save a routing policy. This creates only a shadow revision.
 3. Click **Observe Shadow Decision**. Review the selected provider and every eligibility reason. Live routing is unchanged.
 4. Paste the host-issued `moonsuite.principal-ref.v1` and fresh `moonsuite.authority-decision-ref.v1` JSON references, then activate only after the shadow choice is eligible. MoonGate does not create authority from a typed name. Keep the returned digest-bound receipt.
-5. Use **Roll Back** to restore the previous policy; rollback also creates a receipt.
+5. Use **Roll Back** to restore the previous policy. Rollback also creates a receipt.
 6. **Run Deterministic Fixture** checks fixed local arithmetic. Its results are always labeled fixture-only and do not measure a provider.
 
 The live benchmark API is intentionally absent from the normal UI until a real
@@ -223,11 +223,11 @@ The collapsed advanced section rewrites machine-readable suite files. Most users
 
 The in-app Guide is available from **Advanced → Help**.
 
-**Interface language** is in Advanced, rather than floating over the work area.
+**Interface language** is in Advanced instead of floating over the work area.
 
 Legacy gateway calls for directory picking, opening external URLs, clipboard,
 update checking, tray updates and app restart now return HTTP 501. They never
-performed those desktop effects. Use the desktop app or system controls; active
+performed those desktop effects. Use the desktop app or system controls. Active
 AI framework routes are unchanged.
 
 ## Phrase guide
@@ -267,7 +267,7 @@ AI framework routes are unchanged.
 2. Choose the **Codex OAuth** template.
 3. Use the OAuth sign-in already available to Codex.
 4. Save the provider.
-5. Run **Test Provider** and confirm completed model output, not just an HTTP status.
+5. Run **Test Provider** and confirm completed model output, beyond an HTTP status.
 6. Open **Apps → List**, choose Codex OAuth for MoonDesk, and click **Connect App**.
 7. Click **Verify** and confirm the row says **Connected**.
 
@@ -275,10 +275,10 @@ AI framework routes are unchanged.
 
 1. Open **Providers**.
 2. Choose the Ark Agent Plan preset for Moon apps.
-3. Keep the default Moon apps scope; the preset fills the upstream protocol.
+3. Keep the default Moon apps scope. The preset fills the upstream protocol.
 4. Enter the Ark API key. Do not put it in a template JSON file.
 5. Confirm the default model is `kimi-k3`.
 6. Save the provider, then run **Test Provider** and review completed output, model, and latency.
 7. Open **Apps → List**, choose the Ark provider for MoonDesk, and connect it. Use **Apps → Manual setup** for MoonBook, MoonTown, or another app without automatic configuration support.
 
-MoonGate supports both the OpenAI-style and Anthropic-style Ark Agent Plan addresses. Choose the template whose API protocol matches the AI app; do not force an Anthropic template through a Codex/OpenAI form or the reverse.
+MoonGate supports both the OpenAI-style and Anthropic-style Ark Agent Plan addresses. Choose the template whose API protocol matches the AI app. Do not force an Anthropic template through a Codex/OpenAI form or the reverse.

@@ -25,7 +25,7 @@ moongate provider insomnia --file examples/insomnia/workspace-v4.json --request 
 ```
 
 The lightweight `cmd/import_insomnia` executable accepts the same options and
-uses the same parser and renderer. Both commands accept `--help`; rejected input
+uses the same parser and renderer. Both commands accept `--help`. Rejected input
 exits nonzero, writes its error to stderr, and leaves stdout empty. Unknown or
 duplicate options fail. Selectors must name existing resources of the right
 kind. A selector intersection with no requests fails instead of pretending to
@@ -35,14 +35,14 @@ The JSON receipt includes the original export date/tool labels (unverified
 source labels), original resource counts, an inventory, the selected source
 resource IDs and one-based source-array indexes, ancestor folder IDs and paths,
 request data, per-request warnings, omitted-resource-type counts, and HTTP text.
-Source-array order is preserved; `metaSortKey` is not used to simulate UI order.
+Source-array order is preserved. `metaSortKey` is not used to simulate UI order.
 The `.http` representation also includes each selected source ID and index.
 Request names and folder paths are labels, not selectors or filesystem paths.
 
 ## Supported literal subset
 
-- One JSON document with numeric `__export_format: 4` and `resources` array;
-  optional top-level `_type` must be `export`. v5 YAML and older versions reject.
+- One JSON document with numeric `__export_format: 4` and `resources` array.
+  Optional top-level `_type` must be `export`. v5 YAML and older versions reject.
 - `workspace`, `request_group`, and HTTP `request` records. Workspaces are roots.
   Requests/groups must reach a workspace through existing request groups.
   Duplicate IDs, orphaned links, invalid names, cycles and overdeep graphs fail,
@@ -50,10 +50,10 @@ Request names and folder paths are labels, not selectors or filesystem paths.
 - GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS and TRACE with literal HTTP(S)
   URLs. Embedded URL user-info credentials, empty hosts and whitespace reject.
 - Ordered, repeated raw URL query values and additional `parameters` values.
-  Structured parameters are appended in source order and UTF-8 percent-encoded;
-  disabled entries are omitted. URL fragments are omitted with a warning.
-- Ordered literal headers, including duplicates. Disabled entries are omitted;
-  malformed header tokens or control values reject.
+  Structured parameters are appended in source order and UTF-8 percent-encoded.
+  Disabled entries are omitted. URL fragments are omitted with a warning.
+- Ordered literal headers, including duplicates. Disabled entries are omitted.
+  Malformed header tokens or control values reject.
 - Literal text bodies and optional MIME types. Text is retained as supplied
   only when it does not contain templates, control bytes or directive-like
   lines. Normal JSON examples remain editable.
@@ -61,8 +61,8 @@ Request names and folder paths are labels, not selectors or filesystem paths.
 ## Explicit omissions and privacy
 
 Insomnia/Nunjucks templates are **never evaluated or copied into executable
-positions**. A templated URL becomes `https://REPLACE_ME.invalid/`; templated
-header/query values become edit placeholders; a templated body is omitted.
+positions**. A templated URL becomes `https://REPLACE_ME.invalid/`. Templated
+header/query values become edit placeholders. A templated body is omitted.
 Environment values, folder environment overrides, pre-request/response scripts,
 tests, plugins, saved responses, cookie jars, auth helpers and runtime settings
 are never imported. Unsupported resource types are counted separately.
@@ -72,11 +72,11 @@ File, form-parameter and multipart bodies are omitted with warnings. No body
 file is opened. Body lines beginning (after whitespace) with `#`, `<`, `>` or
 `@`, and template markers, are conservatively omitted so source text cannot
 introduce HTTP-client separators, scripts, file inclusions or variable hooks.
-This also excludes some harmless Markdown/XML text; reconstruct it manually.
+This also excludes some harmless Markdown/XML text. Reconstruct it manually.
 
 Authentication-like header names receive request-local `REPLACE_ME` variables.
 Cookie and transport headers are omitted. Query names containing authorization,
-token, key, cookie, secret or password have their values withheld; raw
+token, key, cookie, secret or password have their values withheld. Raw
 percent-encoded names are withheld conservatively. Authentication helpers do
 not synthesize an Authorization header. Review and configure auth manually.
 
@@ -103,12 +103,12 @@ templates, disabled fields, Unicode and HTTP-client directive exclusions.
 This bounded implementation uses Kong's [import/export reference](https://developer.konghq.com/insomnia/import-export/)
 and the official [v4 importer](https://github.com/Kong/insomnia/blob/2bb5a976ce625600eb2114e8d806f609a5fcd6c9/packages/insomnia/src/main/importers/importers/insomnia-4.ts)
 and [resource types](https://github.com/Kong/insomnia/blob/2bb5a976ce625600eb2114e8d806f609a5fcd6c9/packages/insomnia/src/main/importers/entities.ts),
-read on 2026-10-13. Current Insomnia exports v5 YAML; this workflow is explicitly
+read on 2026-10-13. Current Insomnia exports v5 YAML. This workflow is explicitly
 for saved legacy v4 JSON, not a claim of complete current Insomnia compatibility.
 ## Exact export identity
 
 The export version must denote exactly the integer 4. Integral decimal or
-exponent spellings such as `4.0` and `40e-1` are accepted; a fractional token that
+exponent spellings such as `4.0` and `40e-1` are accepted. A fractional token that
 would round to 4 is refused. Duplicate decoded JSON keys anywhere in the export
 are rejected before resource identities, selections or literal request fields
 are interpreted. Escaped key spellings do not bypass this check. No request is

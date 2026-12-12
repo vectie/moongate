@@ -33,7 +33,7 @@ legacy `instrumentationLibrarySpans`, and remote downloads are unsupported.
 
 Only `kind: 3` (CLIENT) spans with `gen_ai.operation.name` equal to `chat`,
 `text_completion`, or `generate_content` are usage candidates. Other operations
-and span kinds are counted as skipped; parent agent, tool, embedding and server
+and span kinds are counted as skipped. Parent agent, tool, embedding and server
 spans are not added to client-generation totals. This selection cannot detect
 two distinct client spans instrumenting the same provider call.
 
@@ -49,28 +49,28 @@ nonnegative decimal strings or exact whole JSON numbers, bounded to
 9,007,199,254,740,991. Combined and aggregate totals must fit that range. Cache,
 reasoning, media, and other component subcounts are not added to the reported
 directional totals. Missing usage produces an outcome with its observed
-components and unknown total, rather than a zero-usage row. A model is required
+components and unknown total instead of a zero-usage row. A model is required
 for an explorer row: response model wins, with requested model as an explicitly
 labeled fallback. Missing labels become `Unknown` in the explorer. Provider
 names are exporter labels, not configured MoonGate provider identities.
 
 Candidate identities require nonzero hex `traceId` (32 digits) and `spanId`
-(16 digits). Hex case is normalized; `otel:TRACE:SPAN` becomes the request ID.
+(16 digits). Hex case is normalized. `otel:TRACE:SPAN` becomes the request ID.
 Repeated candidate identities reject the whole input, including across JSONL
 documents. Obtain a non-overlapping export instead of assuming a retry is a new
 charge. Distinct spans remain separate observations. Duplicate attribute keys,
 invalid selected-span fields, invalid required resourceSpans/scopeSpans/spans
-framing and unsafe totals reject. Unconsumed metadata is omitted rather than
-fully schema-validated; duplicate JSON object member names follow the underlying
+framing and unsafe totals reject. Unconsumed metadata is omitted instead of
+fully schema-validated. Duplicate JSON object member names follow the underlying
 parser's last-key-wins behavior.
 
 ## Time, status and coverage
 
 Optional start/end timestamps accept decimal uint64 nanosecond strings. Missing,
-null or zero means unavailable. A known start determines its UTC date; both
+null or zero means unavailable. A known start determines its UTC date. Both
 endpoints are required for duration. The importer subtracts integer nanoseconds
 before converting to fractional milliseconds. Equal endpoints give measured
-zero; reversed endpoints reject. This is instrumented span duration, not a live
+zero. Reversed endpoints reject. This is instrumented span duration, not a live
 benchmark or necessarily time to first token. Numeric timestamp values are
 outside this profile to avoid silent rounding of epoch nanoseconds.
 
@@ -101,6 +101,6 @@ rows, 165 tokens, 1 incomplete-usage outcome, 2 error spans, and 2 duration samp
 The format follows the [OTLP JSON encoding](https://opentelemetry.io/docs/specs/otlp/),
 [file exporter](https://opentelemetry.io/docs/specs/otel/protocol/file-exporter/),
 and [GenAI span attributes](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-spans.md).
-The importer deliberately supports the profile above as tested; it does not
+The importer deliberately supports the profile above as tested. It does not
 claim exhaustive or future semantic-convention compatibility. No browser or live
 instrumentation was qualified by the focused local tests.

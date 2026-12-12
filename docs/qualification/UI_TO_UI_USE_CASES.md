@@ -10,7 +10,7 @@
    binding and must not count as application traffic.
 5. Inspect the exact provider/model, latency, failure, circuit, and cost status.
 6. Break the endpoint or withhold credentials and require an actionable
-   unavailable state rather than a false running badge. If the gateway itself
+   unavailable state instead of a false running badge. If the gateway itself
    is unavailable, the goal panel must say what is blocked and offer **Retry
    gateway check** without resetting the selected setup context.
 
@@ -27,7 +27,7 @@
 1. Record provider and suite state.
 2. Stop and restart the service over the same data root.
 3. Confirm durable configuration and usage remain, while live reachability is
-   freshly observed rather than replayed as healthy.
+   freshly observed instead of replayed as healthy.
 
 ## MG-UI-004 — Shared workspace and actual outcomes
 
@@ -41,7 +41,7 @@
 3. Inspect the request. A role frame has event time but no output time. Verify
    matching IDs in Requests and no raw errors, prompts or key in diagnostics.
 4. An unrelated model's success must not clear the incident. Match the
-   original model, workload and transport; only then should the alert clear.
+   original model, workload and transport. Only then should the alert clear.
    All individual rows remain in Requests.
 
 Fixture provider success proves UI and policy behavior only. Production

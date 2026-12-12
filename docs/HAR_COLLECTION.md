@@ -20,13 +20,13 @@ Method matches case-insensitively. The URL substring filter is case-sensitive,
 matches the captured URL before sanitization and combines with method using AND.
 Capture order, repeated query parameters and repeated ordinary headers survive.
 Zero matches yields an empty collection. Invalid selected entries fail the whole
-import rather than silently dropping a request.
+import instead of silently dropping a request.
 
 ## Supported capture data
 
 - HAR 1.2 JSON, up to 4 MiB and 2,000 entries
 - Absolute HTTP(S) requests using GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS,
-  or TRACE; URL fragments are removed
+  or TRACE. URL fragments are removed
 - Captured `postData.text` is copied exactly, with MIME type supplied if the
   request lacks Content-Type. Empty text remains a valid captured empty body
 - JSON, plain text and already-encoded form text work without reserialization
@@ -45,14 +45,14 @@ This is a request authoring tool, not capture playback or a browser emulator.
 Redirects, cookies, request dependencies, compression, client certificates,
 WebSockets and HAR timings are not replayed. Multipart, encoded postData and
 params-only bodies require manual reconstruction and produce warnings. Captured
-headers can be stale or browser-specific; edit/remove them as needed. HTTP client
+headers can be stale or browser-specific. Edit/remove them as needed. HTTP client
 template syntax inside imported bodies or values is not escaped: use trusted,
 sanitized captures and review the collection before executing it.
 
-Name-based auth withholding is not comprehensive redaction. Secrets may remain
+Name-based auth withholding is not full redaction. Secrets may remain
 in paths, innocently named query parameters, headers or bodies. Do not share raw
 captures or generated files without reviewing their content. Responses and other
-unused HAR fields are ignored rather than validated. This does not qualify a
+unused HAR fields are ignored instead of validated. This does not qualify a
 live provider, modify authored PRD statuses or imply a captured call is safe to
 repeat. The example uses synthetic data and reserved `.invalid` destinations.
 

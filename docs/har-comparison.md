@@ -19,7 +19,7 @@ Try the committed synthetic `examples/har-comparison/before.synthetic.har` and
 `after.synthetic.har`. The API POST group has two known elapsed samples before
 and three after, with p95 increasing from 100 to 300 ms. Its known-status HTTP
 error percentages are 50% and approximately 33.33%. An unknown elapsed sample
-before is counted as missing, rather than as zero; the separately recorded zero
+before is counted as missing instead of zero. The separately recorded zero
 is retained. These are fixture observations, not a real performance result.
 
 ## Reading the comparison
@@ -27,13 +27,13 @@ is retained. These are fixture observations, not a real performance result.
 Groups match by normalized captured HTTP(S) origin and uppercase method only.
 Host case and default ports normalize as in the existing HAR inspector. Paths
 are deliberately omitted, so equal group keys do not establish equal request
-paths, payloads or workloads. Repeated requests contribute separate observations;
-the tool does not claim to pair individual requests across captures.
+paths, payloads or workloads. Repeated requests contribute separate observations.
+The tool does not claim to pair individual requests across captures.
 
 - Each side reports captured row count, HTTP error count, status-0/no-response
   count, unknown-status count and known/missing elapsed sample counts.
 - Elapsed p50/p95/max are milliseconds, computed by nearest rank from known
-  values. Null, missing and HAR -1 values are unknown; explicit zero is known.
+  values. Null, missing and HAR -1 values are unknown. Explicit zero is known.
 - HTTP error percentage is statuses 400..599 divided by recorded HTTP statuses
   100..599. Unknown status and status 0 are excluded and counted separately.
   With no recorded HTTP status, the percentage is null.
@@ -45,7 +45,7 @@ the tool does not claim to pair individual requests across captures.
 
 The same optional method/origin filters apply to both sides. Original capture
 counts and selected counts remain visible. All rows are validated before
-filtering; an invalid excluded row cannot quietly pass. Group order is stable.
+filtering. An invalid excluded row cannot quietly pass. Group order is stable.
 No status filter is offered because independently filtering error populations
 would make the displayed error denominators misleading.
 
@@ -58,7 +58,7 @@ invalid status/timing fields or malformed captures fail the whole operation.
 Only normalized origins, methods and numerical summaries are emitted. Headers,
 bodies, cookies, raw error text, paths, queries and fragments are omitted.
 Hostnames may still be private. The inputs themselves are not rewritten or
-redacted; review the report and original files before sharing.
+redacted. Review the report and original files before sharing.
 
 Counts are observations, not traffic rates: capture duration and completeness
 are unverified. Different workloads, omitted requests, network conditions and

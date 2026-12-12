@@ -32,11 +32,11 @@ CLI dispatcher is separately type-checked, not runtime-qualified here.
 All populated rows also carry sourceTotal, importedRows, filteredRows,
 partialSource and sourceCoverageUnknown. These are repeated contextual values,
 not additive columns. Do not sum them. A request/group export with zero matches
-has only a header; use the summary view to preserve its zero-match context.
+has only a header. Use the summary view to preserve its zero-match context.
 Use identical filters and the same unchanged source for related tables.
 
 Filters `--app`, `--provider` and `--model` are exact and case-sensitive. Date
-filters use inclusive UTC days; undated rows are excluded with a date filter.
+filters use inclusive UTC days. Undated rows are excluded with a date filter.
 The source may be JSON, JSONL, a MoonGate envelope or comma-delimited CSV. The
 source's pagination/unknown-coverage warnings remain explicit. Even a nonpartial
 file establishes only the imported rows, not whole-provider coverage.
@@ -49,11 +49,11 @@ keeps formula-like labels inert and preserves values such as leading-zero IDs.
 Depending on the spreadsheet import settings, the apostrophe may be visible.
 It is deliberately part of the export. Do not remove it from untrusted labels
 before opening them in a formula-capable application. Numeric cells remain
-numeric. Quotes are doubled; embedded commas, CR/LF and Unicode are retained.
+numeric. Quotes are doubled. Embedded commas, CR/LF and Unicode are retained.
 Rows use CRLF terminators. No formula or external-link field is generated.
 
 Missing input/output counts or request costs are blank, while explicit zero is
-`0`. Group/summary knownEstimatedUsd is only the known subtotal; consult
+`0`. Group/summary knownEstimatedUsd is only the known subtotal. Consult
 missingCostCount before interpreting it. A zero subtotal with missing costs is
 not zero spend. All USD values remain file-supplied estimates, never settled
 charges. No price lookup, conversion, extrapolation or deduplication occurs.
@@ -64,10 +64,10 @@ CSV is a one-way spreadsheet report, not a lossless interchange archive or a
 replacement for the original JSON. Reimporting it through the explorer is not
 a supported round trip: apostrophes are literal and extra provenance columns
 are not restored by the existing CSV importer. Missing request IDs retain the
-explorer's synthetic row labels; these are not provider request identities.
+explorer's synthetic row labels. These are not provider request identities.
 
 Limits: 4 MiB UTF-8 input, 10,000 source rows, 8 MiB CSV output. Grouped token
-sums above the exact safe-integer range reject the export; narrower filtering
+sums above the exact safe-integer range reject the export. Narrower filtering
 can reduce them. Spreadsheet applications may round large numeric values or
 format USD to fewer decimals, so keep the original artifact for exact review.
 Unknown extra input fields, payloads, headers and prompts are omitted by the

@@ -30,8 +30,8 @@ The five synthetic fixtures yield three usage rows and 44 recorded tokens:
 response. The interrupted stream and failed response without usage contribute no
 invented consumption. Their outcomes still appear in the report. All costs are
 unknown. Filter the saved artifact in Usage File Explorer by app, provider,
-model or inclusive UTC day; export the groups or rows to CSV. The stream fixture
-is on 2026-10-10; the other two imported rows are on 2026-10-09.
+model or inclusive UTC day. Export the groups or rows to CSV. The stream fixture
+is on 2026-10-10. The other two imported rows are on 2026-10-09.
 
 For a repeatable native journey using only these synthetic files:
 
@@ -44,7 +44,7 @@ and stderr, `commands.json`, and `RESULT.json`. It checks repeated imports,
 labels, model/date filters, empty matches, omitted payloads, malformed inputs,
 duplicate IDs, late events, status mismatch and unframed termination. It compares
 every original fixture's bytes after the workflow. The main dispatcher is wired
-and type-checked; this journey executes the lightweight companions.
+and type-checked. This journey executes the lightweight companions.
 
 ## Supported contract
 
@@ -60,7 +60,7 @@ The parser implements the bounded subset below, not general endpoint validation.
 - SSE lifecycle events: `response.created`, `response.queued`,
   `response.in_progress`, `response.completed`, `response.incomplete`, and
   `response.failed`, each containing a nested response object. `response.created`
-  permits `queued` or `in_progress`; other types must match the nested status.
+  permits `queued` or `in_progress`. Other types must match the nested status.
 - SSE content events: `response.output_item.added/done`,
   `response.content_part.added/done`, `response.output_text.delta/done`,
   `response.output_text.annotation.added`, `response.refusal.delta/done`,
@@ -68,7 +68,7 @@ The parser implements the bounded subset below, not general endpoint validation.
   `response.reasoning_summary_part.added/done`,
   `response.reasoning_summary_text.delta/done`, and
   `response.reasoning_text.delta/done`. Their payloads are discarded. An earlier
-  lifecycle object must establish identity; these events cannot carry a competing
+  lifecycle object must establish identity. These events cannot carry a competing
   top-level response, usage or object field.
 - `type: "error"` SSE events produce `errored`, with unknown terminal consumption.
   Error messages are omitted. An error event is not a `response.failed` lifecycle
@@ -76,8 +76,8 @@ The parser implements the bounded subset below, not general endpoint validation.
 
 LF, CRLF, comment lines, `id:` and `retry:` metadata, and multiline `data:` fields
 are supported. An `event:` name, when present, must match the JSON `type`. Optional
-`sequence_number` values must be exact nonnegative safe integers and increase;
-gaps are permitted because saved excerpts need not include every event. Optional
+`sequence_number` values must be exact nonnegative safe integers and increase.
+Gaps are permitted because saved excerpts need not include every event. Optional
 `response_id` on content events must match the established response. Events
 without their own response identity cannot independently prove their provenance.
 
@@ -111,12 +111,12 @@ Every input file has an outcome:
 
 `terminal` is independent of whether an answer is useful. A terminal incomplete
 response can still report real consumption. `incompleteReason` retains only
-`max_output_tokens`, `content_filter`, or `steered`; other strings become
+`max_output_tokens`, `content_filter`, or `steered`. Other strings become
 `unrecognized`. This does not claim WebSocket successor-response support.
 
 Usage is read only from response-level `usage.input_tokens`, `output_tokens` and
 `total_tokens`. A terminal response with all three explicit values produces a
-row; their exact sum must agree. The outcome's `usageState` is `complete`,
+row. Their exact sum must agree. The outcome's `usageState` is `complete`,
 `missing`, or `incomplete` for terminal captures, and `unavailable` otherwise.
 Nonterminal snapshots may have `observedUsage` for diagnosis, but are never used
 as final totals. Each new lifecycle snapshot replaces earlier usage, including
@@ -124,22 +124,22 @@ when final usage is null or absent.
 
 Exact nonnegative integers up to 9007199254740991 are accepted, including exact
 integral decimal/exponent spellings. Quoted numbers, fractions, unsafe numbers,
-inconsistent sums and unsafe combined totals reject. Explicit zero remains zero;
-missing never becomes zero. Cache/reasoning/detail counts are subsets and are
+inconsistent sums and unsafe combined totals reject. Explicit zero remains zero.
+Missing never becomes zero. Cache/reasoning/detail counts are subsets and are
 omitted, never added to totals. Costs stay null even if arbitrary capture fields
 contain prices. The only date source is optional captured integer `created_at`
 in Unix seconds. Missing or unrepresentable dates stay undated. Present timestamps
-must agree across lifecycle objects; no filename or download date is used.
+must agree across lifecycle objects. No filename or download date is used.
 
 ## Identity, coverage and privacy
 
 Response IDs and models must remain stable within each capture. Duplicate IDs
-across files reject rather than first/last-wins merging. Pick one representation
+across files reject instead of first/last-wins merging. Pick one representation
 of a response, or review unrelated provider namespaces separately. Operator
-`--app` and `--provider` labels apply to every file; defaults are
+`--app` and `--provider` labels apply to every file. Defaults are
 `responses-capture` and `openai-compatible-export`.
 
-`sourceTotal` counts all supplied captures; `total` counts imported rows.
+`sourceTotal` counts all supplied captures. `total` counts imported rows.
 `sourceCoverageUnknown: true` always remains set. An empty row list is not proof
 of no activity. `responseCaptureImport` stores all outcomes, source names,
 one-based capture indexes, captured IDs/models, safe statuses/reasons, event
@@ -149,7 +149,7 @@ capture-specific diagnostics, while retaining ordinary rows and coverage flags.
 
 Prompts, instructions, outputs, deltas, tool arguments, error messages, headers
 and arbitrary fields are not copied. Source paths, captured IDs and model/operator
-labels remain and can contain private data; review them before sharing. This
+labels remain and can contain private data. Review them before sharing. This
 does not redact the input files. Inputs are bounded to 100 files, combined 4 MiB
 UTF-8, and combined 10,000 JSON objects/SSE data events. Each stream also has the
 10,000-event cap. Output is limited to the explorer's 4 MiB reopen limit.

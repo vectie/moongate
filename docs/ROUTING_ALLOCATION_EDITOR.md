@@ -8,7 +8,7 @@ list, health-test, completion or other provider request.
 1. Choose **Load allocation rows (replace row edits)**. Each configured provider
    has its exact ID, name, enabled label, weight and concurrency cap.
 2. Enable an override and enter its value. Disable an override to remove its key
-   from the policy map. An omitted weight defaults to 1; an omitted cap defaults
+   from the policy map. An omitted weight defaults to 1. An omitted cap defaults
    to 0, which means no concurrency limit from this policy. An explicit 0 cap has
    the same effect but remains visible in the exact input.
 3. Edit several rows, then **Preview allocations**. The full exact shadow-policy
@@ -44,7 +44,7 @@ Only one shadow-save request can be in flight through these form actions.
 
 A missing acknowledgement is an uncertain save, not proof of failure. The editor
 will not retry it. Refresh and inspect the shadow policy, then deliberately reload
-rows before another attempt. Read-back is not an atomic configuration lock; a
+rows before another attempt. Read-back is not an atomic configuration lock. A
 concurrent external actor can still modify policy after inspection. An observed
 shadow choice is existing gateway evidence, not live provider qualification.
 
