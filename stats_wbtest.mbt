@@ -1582,10 +1582,10 @@ test "usage aggregates deduplicate moongate session imports against proxy logs" 
     ),
     content={
       "providerId": "_codex_session",
-      "dailyUsage": "0.009999",
+      "dailyUsage": "0.000000",
       "dailyLimit": null,
       "dailyExceeded": false,
-      "monthlyUsage": "0.009999",
+      "monthlyUsage": "0.000000",
       "monthlyLimit": null,
       "monthlyExceeded": false,
     },
@@ -2066,12 +2066,6 @@ test "usage trends use local daily buckets for long ranges" {
 test "provider limit status matches moongate daily and monthly semantics" {
   let stats = TrafficStats::new()
   let now = TREND_DAY_SECONDS * 10
-  stats.set_provider_limits(
-    "codex-oauth",
-    "codex",
-    daily_limit_usd=Some("0.10"),
-    monthly_limit_usd=Some("0.30"),
-  )
   stats.record_request_log(
     RequestLog::new(
       request_id="req-today",
@@ -2109,7 +2103,13 @@ test "provider limit status matches moongate daily and monthly semantics" {
     ),
   )
   json_inspect(
-    stats.provider_limit_status_json("codex-oauth", "codex", now_ts=Some(now)),
+    stats.provider_limit_status_json(
+      "codex-oauth",
+      "codex",
+      daily_limit_usd=Some("0.10"),
+      monthly_limit_usd=Some("0.30"),
+      now_ts=Some(now),
+    ),
     content={
       "providerId": "codex-oauth",
       "dailyUsage": "0.100000",

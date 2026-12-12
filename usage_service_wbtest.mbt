@@ -132,13 +132,12 @@ test "usage service owns provider bookkeeping context" {
 
   request.set_last_error("upstream_error")
   assert_true(usage.stats.last_error is Some("upstream_error"))
-  usage.set_provider_limits(
+  let limit_status = usage.provider_limit_status_json(
     "codex-oauth",
     "codex",
     daily_limit_usd=Some("1.25"),
     monthly_limit_usd=Some("9.50"),
   )
-  let limit_status = usage.provider_limit_status_json("codex-oauth", "codex")
   assert_true(limit_status.stringify().contains("1.25"))
   assert_true(limit_status.stringify().contains("9.50"))
 }

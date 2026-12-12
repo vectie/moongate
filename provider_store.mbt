@@ -461,8 +461,6 @@ fn ProviderRouter::clear_imported_state(self : ProviderRouter) -> Unit {
   self.routing_last_active_decisions.clear()
   self.routing_activation_receipts.clear()
   self.provider_inflight.clear()
-  self.provider_quota_exhausted.clear()
-  self.provider_quota_evidence_supported.clear()
 }
 
 ///|

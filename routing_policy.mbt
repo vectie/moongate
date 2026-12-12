@@ -94,18 +94,6 @@ fn ProviderRouter::decrement_provider_inflight(
 }
 
 ///|
-fn ProviderRouter::set_provider_quota_exhausted(
-  self : ProviderRouter,
-  app_type : String,
-  provider_id : String,
-  exhausted : Bool,
-) -> Unit {
-  let key = provider_routing_key(app_type, provider_id)
-  self.provider_quota_exhausted.set(key, exhausted)
-  self.provider_quota_evidence_supported.set(key, true)
-}
-
-///|
 fn ProviderRouter::provider_concurrency_limit(
   self : ProviderRouter,
   app_type : String,
@@ -170,6 +158,7 @@ fn ProviderRouter::routing_candidates(
     let circuit_open = !self
       .breaker_for(policy.app_type, provider_id)
       .is_available(now_ms~)
+    let blocked = self.budget_blocks(provider, policy=true)
     candidates.push({
       provider_id,
       priority: self
@@ -182,7 +171,7 @@ fn ProviderRouter::routing_candidates(
       compatible: provider.app_type == policy.app_type,
       healthy,
       circuit_open,
-      quota_exhausted: self.provider_quota_exhausted.get(key).unwrap_or(false),
+      quota_exhausted: blocked,
       health_evidence_supported: health_observed_at_ms is Some(_),
       health_observed_at_ms,
       health_fresh,
@@ -192,10 +181,8 @@ fn ProviderRouter::routing_candidates(
       model_supported: true,
       protocol_evidence_supported: true,
       protocol_supported: provider.app_type == policy.app_type,
-      budget_evidence_supported: self.provider_quota_evidence_supported
-      .get(key)
-      .unwrap_or(false),
-      budget_available: !self.provider_quota_exhausted.get(key).unwrap_or(false),
+      budget_evidence_supported: true,
+      budget_available: !blocked,
       capacity_evidence_supported: true,
       capacity_available: policy.concurrency_limits
       .get(provider_id)

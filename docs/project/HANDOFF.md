@@ -1,5 +1,18 @@
 # MoonGate project handoff
 
+## Post-refactor review — 2026-12-12
+
+See [reproduction cases and priorities](MOONGATE_NEXT_2026-12-12.md) at
+`a057e5a`. Findings only, not fixes or live account tests.
+
+- A retained-detail limit is not a budget period. At row 501, a provider's
+  day/month usage dropped from $1 to zero while its cost survived in rollups.
+  Compare ordinary queue order with policy eligibility, and recheck both
+  after loading the provider store: saved limits and usage state can differ.
+- A 429 → B completion is one successful round with an unsuccessful attempt.
+  The activity summary omitted A's 429. Saved observations and exports also
+  omit protocol outcomes shown in detail. Do not infer recovery from either.
+
 ## Trustworthy routing — 2026-12-12
 
 See the [five phases and qualification record](IMPLEMENTATION_2026-12-12.md).

@@ -89,7 +89,6 @@ fn ProxyService::activate_provider(
   app_type : String,
   session_key~ : String? = None,
 ) -> ProviderRouteTarget? {
-  usage.sync_provider_quota_eligibility(self.provider_router, app_type)
   let selected = self.provider_router.select_providers(app_type, session_key~)
   guard selected.error is None else { return None }
   self.activate_first_available_provider(usage, app_type, selected.providers)
@@ -149,6 +148,9 @@ fn ProxyService::activate_provider_target(
   provider : ProviderRouteTarget,
   bypass_circuit_breaker~ : Bool = false,
 ) -> Bool {
+  if self.provider_router.budget_blocks(provider) {
+    return false
+  }
   let allow = if bypass_circuit_breaker {
     self.provider_router.allow_provider_request_without_circuit(
       provider.provider_id,
@@ -383,8 +385,18 @@ async fn ProxyService::handle_gemini(
   let body = r.body.read_all()
   let body_str = body.text()
   let usage = usage.begin_request(body_str.length())
-  let _ = self.activate_provider(usage, "gemini")
   usage.record_request_context("gemini", "gemini")
+  guard self.activate_provider(usage, "gemini") is Some(_) else {
+    usage.write_provider_selection_error(
+      self,
+      "gemini",
+      self.provider_router.select_providers("gemini").error.unwrap_or(
+        NoProviderCapacity,
+      ),
+      w,
+    )
+    return
+  }
   let request_json : Json = if body_str.is_empty() {
     Json::null()
   } else {
@@ -962,7 +974,6 @@ async fn ProxyService::handle_add_provider(
   self : ProxyService,
   r : @httpx.RequestReader,
   w : @httpx.ResponseWriter,
-  usage : UsageService,
 ) -> Unit {
   let body = proxy_json_body(r)
   guard provider_app_from_request(r.path, body) is Some(app_type) else {
@@ -981,7 +992,7 @@ async fn ProxyService::handle_add_provider(
   let add_to_live = provider_bool_from_request(r.path, body, "addToLive").unwrap_or(
     true,
   )
-  self.add_provider_target(usage, app_type, target, add_to_live)
+  self.add_provider_target(app_type, target, add_to_live)
   if !self.persist_provider_store_or_error(w) {
     return
   }
@@ -991,14 +1002,12 @@ async fn ProxyService::handle_add_provider(
 ///|
 fn ProxyService::add_provider_target(
   self : ProxyService,
-  usage : UsageService,
   app_type : String,
   target : ProviderRouteTarget,
   add_to_live : Bool,
 ) -> Unit {
   ignore(add_to_live)
   let provider_id = target.provider_id
-  usage.sync_provider_limits_from_target(target)
   self.provider_router.upsert_provider(target)
   if !provider_app_is_additive(app_type) {
     if target.enabled &&
@@ -1013,7 +1022,6 @@ async fn ProxyService::handle_update_provider(
   self : ProxyService,
   r : @httpx.RequestReader,
   w : @httpx.ResponseWriter,
-  usage : UsageService,
 ) -> Unit {
   let body = proxy_json_body(r)
   guard provider_app_from_request(r.path, body) is Some(app_type) else {
@@ -1025,7 +1033,7 @@ async fn ProxyService::handle_update_provider(
     return
   }
   let original_id = provider_string_from_request(r.path, body, "originalId")
-  match self.update_provider_target(usage, app_type, target, original_id) {
+  match self.update_provider_target(app_type, target, original_id) {
     Ok(_) => {
       if !self.persist_provider_store_or_error(w) {
         return
@@ -1039,7 +1047,6 @@ async fn ProxyService::handle_update_provider(
 ///|
 fn ProxyService::update_provider_target(
   self : ProxyService,
-  usage : UsageService,
   app_type : String,
   target : ProviderRouteTarget,
   original_id : String?,
@@ -1077,7 +1084,6 @@ fn ProxyService::update_provider_target(
     Some(existing) => provider_preserve_hidden_update_fields(target, existing)
     None => target
   }
-  usage.sync_provider_limits_from_target(updated_target)
   self.provider_router.upsert_provider(updated_target)
   if was_current {
     if updated_target.enabled {
@@ -2260,23 +2266,6 @@ fn provider_gemini_key_provider_type(api_key : String?) -> String {
 }
 
 ///|
-fn UsageService::sync_provider_limits_from_target(
-  self : UsageService,
-  target : ProviderRouteTarget,
-) -> Unit {
-  guard provider_limit_config_from_settings(target.settings_config)
-    is Some(config) else {
-    return
-  }
-  self.set_provider_limits(
-    target.provider_id,
-    target.app_type,
-    daily_limit_usd=config.daily_limit_usd,
-    monthly_limit_usd=config.monthly_limit_usd,
-  )
-}
-
-///|
 fn provider_limit_config_from_settings(
   settings : Json?,
 ) -> ProviderLimitConfig? {
@@ -2319,7 +2308,7 @@ fn provider_copy_inline_metadata_fields(
   for
     key in [
       "customUserAgent", "apiFormat", "promptCacheKey", "codexFastMode", "githubAccountId",
-      "limitDailyUsd", "limitMonthlyUsd",
+      "limitDailyUsd", "limitMonthlyUsd", "limitMode", "billingSource",
     ] {
     match obj.get(key) {
       Some(value) => settings[key] = value

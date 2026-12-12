@@ -251,10 +251,10 @@ fn ProxyService::register_management_routes(
     self.handle_clear_current_provider(r, w)
   })
   router.add_handler(Post, "/providers", (r, w) => {
-    self.handle_add_provider(r, w, usage)
+    self.handle_add_provider(r, w)
   })
   router.add_handler(Post, "/providers/update", (r, w) => {
-    self.handle_update_provider(r, w, usage)
+    self.handle_update_provider(r, w)
   })
   router.add_handler(Delete, "/providers", (r, w) => {
     self.handle_delete_provider(r, w)

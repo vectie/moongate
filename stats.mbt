@@ -249,7 +249,7 @@ priv struct TrafficStats {
   mut current_provider_id : String?
   mut failover_count : Int32
   active_targets : Map[String, ActiveTarget]
-  provider_limits : Map[String, ProviderLimitConfig]
+  mut budget : BudgetWindow?
   mut session_sync_state : Map[String, SessionFileSyncState]
   mut storage_dir : String?
   mut storage_healthy : Bool
@@ -337,7 +337,7 @@ fn TrafficStats::new() -> TrafficStats {
     current_provider_id: None,
     failover_count: 0,
     active_targets: Map([], capacity=0),
-    provider_limits: Map([], capacity=0),
+    budget: None,
     session_sync_state: Map([], capacity=0),
     storage_dir: None,
     storage_healthy: true,
@@ -712,6 +712,7 @@ fn TrafficStats::record_request_log(
   self : TrafficStats,
   log : RequestLog,
 ) -> Unit {
+  self.update_spend(log)
   self.request_logs.push(log)
   let len = self.request_logs.length()
   if len > REQUEST_LOG_LIMIT {
@@ -758,6 +759,9 @@ fn TrafficStats::rollup_request_logs_before(
     }
     deleted += 1
     self.rollup_request_log(log)
+  }
+  if deleted > 0 {
+    self.budget = None
   }
   self.request_logs.truncate(0)
   for log in retained {
@@ -811,6 +815,7 @@ fn TrafficStats::backfill_missing_usage_costs_for_model(
       pricing,
       cost_multiplier=log.cost_multiplier,
     )
+    self.budget = None
     self.request_logs[i] = RequestLog::new(
       request_id=log.request_id,
       provider_id=log.provider_id,
@@ -878,6 +883,7 @@ fn TrafficStats::backfill_missing_usage_costs(
       pricing,
       cost_multiplier=log.cost_multiplier,
     )
+    self.budget = None
     self.request_logs[i] = RequestLog::new(
       request_id=log.request_id,
       provider_id=log.provider_id,

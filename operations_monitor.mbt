@@ -42,7 +42,7 @@ fn TrafficStats::operations_monitor_snapshot(
       _ => Some(recorded_at_ms)
     }
   }
-  let (quota_configured_count, quota_exceeded_count) = self.provider_limit_monitor_counts()
+  let (quota_configured_count, quota_exceeded_count) = provider_router.provider_limit_monitor_counts()
   let (circuit_open_count, circuit_half_open_count) = provider_router.circuit_state_counts()
   let newest_evidence_age_ms = newest_evidence_at_ms.map(fn(recorded_at) {
     let age = observed_at_ms - recorded_at
@@ -181,13 +181,6 @@ fn TrafficStats::operations_prometheus_metrics(self : TrafficStats) -> String {
     Some(value) => prometheus_gauge(out, "moongate_first_token_p99_ms", value)
     None => ()
   }
-  let (quota_configured_count, quota_exceeded_count) = self.provider_limit_monitor_counts()
-  prometheus_gauge(
-    out, "moongate_provider_quota_configured", quota_configured_count,
-  )
-  prometheus_gauge(
-    out, "moongate_provider_quota_exceeded", quota_exceeded_count,
-  )
   prometheus_gauge(out, "moongate_queue_depth", 0)
   prometheus_gauge(out, "moongate_queue_supported", 0)
   prometheus_gauge_float(

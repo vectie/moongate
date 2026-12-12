@@ -799,8 +799,7 @@ priv struct ProviderRouter {
   routing_last_active_decisions : Map[String, @routing.RoutingDecisionV1]
   routing_activation_receipts : Array[@routing.RoutingPolicyActivationReceiptV1]
   provider_inflight : Map[String, Int32]
-  provider_quota_exhausted : Map[String, Bool]
-  provider_quota_evidence_supported : Map[String, Bool]
+  stats : TrafficStats
   mut circuit_config : CircuitBreakerConfig
 }
 
@@ -834,8 +833,7 @@ fn ProviderRouter::new(
     routing_last_active_decisions: Map([], capacity=0),
     routing_activation_receipts: [],
     provider_inflight: Map([], capacity=0),
-    provider_quota_exhausted: Map([], capacity=0),
-    provider_quota_evidence_supported: Map([], capacity=0),
+    stats: TrafficStats::new(),
     circuit_config,
   }
 }
@@ -2064,6 +2062,9 @@ fn ProviderRouter::route_stats_json(self : ProviderRouter) -> Json {
 ///|
 fn provider_router_prometheus_metrics(router : ProviderRouter) -> String {
   let out = StringBuilder()
+  let (configured, exceeded) = router.provider_limit_monitor_counts()
+  prometheus_gauge(out, "moongate_provider_quota_configured", configured)
+  prometheus_gauge(out, "moongate_provider_quota_exceeded", exceeded)
   provider_router_metric_header(
     out, "gauge", "moongate_provider_configured", "Configured provider route entries.",
   )
@@ -2147,9 +2148,7 @@ fn provider_router_prometheus_metrics(router : ProviderRouter) -> String {
         out,
         "moongate_provider_quota_exhausted",
         labels,
-        if router.provider_quota_exhausted
-          .get(provider_routing_key(app_type, provider_id))
-          .unwrap_or(false) {
+        if router.over_budget(provider) {
           1.0
         } else {
           0.0
@@ -2254,6 +2253,8 @@ fn ProviderRouter::select_current_provider(
     return ProviderSelection::err(NoProvidersConfigured)
   }
   match self.provider_by_id(app_type, provider_id) {
+    Some(provider) if provider.enabled && self.budget_blocks(provider) =>
+      ProviderSelection::err(ProviderQuotaExhausted)
     Some(provider) if provider.enabled => ProviderSelection::ok([provider])
     _ => ProviderSelection::err(NoProvidersConfigured)
   }
@@ -2267,12 +2268,17 @@ fn ProviderRouter::select_failover_queue(
 ) -> ProviderSelection {
   let queue = self.ordered_failover_queue(app_type)
   let providers : Array[ProviderRouteTarget] = []
+  let mut over = false
   let mut circuit_open_count = 0
   for provider_id in queue {
     guard self.provider_by_id(app_type, provider_id) is Some(provider) else {
       continue
     }
     if !provider.enabled {
+      continue
+    }
+    if self.budget_blocks(provider) {
+      over = true
       continue
     }
     let breaker = self.breaker_for(app_type, provider.provider_id)
@@ -2284,6 +2290,9 @@ fn ProviderRouter::select_failover_queue(
   }
   if !providers.is_empty() {
     return ProviderSelection::ok(providers)
+  }
+  if over {
+    return ProviderSelection::err(ProviderQuotaExhausted)
   }
   if !queue.is_empty() && circuit_open_count == queue.length() {
     ProviderSelection::err(AllProvidersCircuitOpen)

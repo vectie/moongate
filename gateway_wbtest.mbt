@@ -1095,7 +1095,11 @@ test "gateway syncs provider limit metadata into usage limits" {
     ),
   )
   gateway.proxy.provider_router.upsert_provider(provider)
-  gateway.usage.sync_provider_limits_from_target(provider)
+  let limits = usage_provider_limit_config_for_provider(
+    gateway.proxy.provider_router,
+    "limited-provider",
+    "codex",
+  ).unwrap()
   let now = TREND_DAY_SECONDS * 10
   gateway.usage.stats.record_request_log(
     RequestLog::new(
@@ -1113,6 +1117,8 @@ test "gateway syncs provider limit metadata into usage limits" {
     gateway.usage.stats.provider_limit_status_json(
       "limited-provider",
       "codex",
+      daily_limit_usd=limits.daily_limit_usd,
+      monthly_limit_usd=limits.monthly_limit_usd,
       now_ts=Some(now),
     ),
     content={
@@ -1131,7 +1137,6 @@ test "gateway syncs provider limit metadata into usage limits" {
 test "gateway add provider follows moongate current provider semantics" {
   let gateway = Gateway::new(port=0)
   gateway.proxy.add_provider_target(
-    gateway.usage,
     "codex",
     ProviderRouteTarget::new(
       app_type="codex",
@@ -1146,7 +1151,6 @@ test "gateway add provider follows moongate current provider semantics" {
   )
   gateway.proxy.provider_router.current_provider_ids.remove("gemini")
   gateway.proxy.add_provider_target(
-    gateway.usage,
     "gemini",
     ProviderRouteTarget::new(
       app_type="gemini",
@@ -1160,7 +1164,6 @@ test "gateway add provider follows moongate current provider semantics" {
     Some("gemini-alt"),
   )
   gateway.proxy.add_provider_target(
-    gateway.usage,
     "opencode",
     ProviderRouteTarget::new(
       app_type="opencode",
@@ -1180,7 +1183,6 @@ test "gateway add provider follows moongate current provider semantics" {
 test "gateway update provider follows moongate rename guards" {
   let gateway = Gateway::new(port=0)
   let missing_result = gateway.proxy.update_provider_target(
-    gateway.usage,
     "opencode",
     ProviderRouteTarget::new(
       app_type="opencode",
@@ -1212,7 +1214,6 @@ test "gateway update provider follows moongate rename guards" {
     ),
   )
   let duplicate_result = gateway.proxy.update_provider_target(
-    gateway.usage,
     "opencode",
     ProviderRouteTarget::new(
       app_type="opencode",
@@ -1230,7 +1231,6 @@ test "gateway update provider follows moongate rename guards" {
     is Some(_),
   )
   let non_additive_result = gateway.proxy.update_provider_target(
-    gateway.usage,
     "codex",
     ProviderRouteTarget::new(
       app_type="codex",
@@ -1248,7 +1248,6 @@ test "gateway update provider follows moongate rename guards" {
     is None,
   )
   let rename_result = gateway.proxy.update_provider_target(
-    gateway.usage,
     "opencode",
     ProviderRouteTarget::new(
       app_type="opencode",
@@ -1296,7 +1295,6 @@ test "gateway update provider preserves fields hidden by provider editor" {
   )
   assert_eq(
     gateway.proxy.update_provider_target(
-      gateway.usage,
       "claude",
       ProviderRouteTarget::new(
         app_type="claude",
@@ -1336,7 +1334,6 @@ test "gateway update provider preserves fields hidden by provider editor" {
   assert_true(settings.get("meta") is Some(_))
   assert_eq(
     gateway.proxy.update_provider_target(
-      gateway.usage,
       "claude",
       ProviderRouteTarget::new(
         app_type="claude",

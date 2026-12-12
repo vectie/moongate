@@ -64,9 +64,11 @@ priv struct UsageService {
 }
 
 ///|
-fn UsageService::new() -> UsageService {
+fn UsageService::new(
+  stats~ : TrafficStats = TrafficStats::new(),
+) -> UsageService {
   {
-    stats: TrafficStats::new(),
+    stats,
     usage_cache: UsageCache::new(),
     pricing_overrides: Map([], capacity=0),
     pricing_deleted_model_ids: Map([], capacity=0),

@@ -33,6 +33,7 @@ pub fn Gateway::new(
   host~ : String = @suite.default_host(),
   model~ : String = @suite.default_model(),
 ) -> Gateway {
+  let proxy = ProxyService::new(host, port)
   let logger = @pino.logger("moongate", @pino.Transport::console())
   {
     host,
@@ -41,8 +42,8 @@ pub fn Gateway::new(
     logger,
     started_at_ms: @async.now().to_int(),
     auth: AuthService::new(),
-    proxy: ProxyService::new(host, port),
-    usage: UsageService::new(),
+    proxy,
+    usage: UsageService::new(stats=proxy.provider_router.stats),
     config: ConfigService::new(),
     session: SessionService::new(),
     workspace: WorkspaceService::new(),

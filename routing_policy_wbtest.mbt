@@ -32,7 +32,6 @@ fn routing_test_router() -> ProviderRouter {
       ),
     )
     router.record_provider_health_success(id, "codex", "fixture")
-    router.set_provider_quota_exhausted("codex", id, false)
   }
   router.set_current_provider("codex", "provider-a")
   router.set_failover_queue("codex", ["provider-a", "provider-b"])

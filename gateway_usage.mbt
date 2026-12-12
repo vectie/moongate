@@ -182,37 +182,6 @@ fn UsageRequest::set_last_error(self : UsageRequest, error : String) -> Unit {
 }
 
 ///|
-fn UsageRequest::sync_provider_quota_eligibility(
-  self : UsageRequest,
-  router : ProviderRouter,
-  app_type : String,
-) -> Unit {
-  for provider_id in router.routing_pool_ids(app_type) {
-    router.set_provider_quota_exhausted(
-      app_type,
-      provider_id,
-      self.service.stats.provider_limit_exceeded(provider_id, app_type),
-    )
-  }
-}
-
-///|
-fn UsageService::set_provider_limits(
-  self : UsageService,
-  provider_id : String,
-  app_type : String,
-  daily_limit_usd~ : String? = None,
-  monthly_limit_usd~ : String? = None,
-) -> Unit {
-  self.stats.set_provider_limits(
-    provider_id,
-    app_type,
-    daily_limit_usd~,
-    monthly_limit_usd~,
-  )
-}
-
-///|
 fn UsageService::pricing_override_rows(
   self : UsageService,
 ) -> Array[ModelPricing] {

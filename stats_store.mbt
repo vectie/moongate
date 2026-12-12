@@ -229,10 +229,12 @@ async fn TrafficStats::load_usage_snapshot_from_store(
       ),
     )
   }
+  self.budget = None
   self.request_logs.truncate(0)
   for log in request_logs {
     self.request_logs.push(log)
   }
+  self.budget = None
   self.daily_rollups.truncate(0)
   for rollup in daily_rollups {
     self.daily_rollups.push(rollup)
@@ -252,6 +254,7 @@ async fn TrafficStats::load_request_logs_from_store(
     return
   }
   let content = @fsx.read_file(path) catch { _ => return }
+  self.budget = None
   self.request_logs.truncate(0)
   for line_view in content.split("\n") {
     let line = line_view.to_owned().trim()
@@ -276,6 +279,7 @@ async fn TrafficStats::load_daily_rollups_from_store(
     return
   }
   let content = @fsx.read_file(path) catch { _ => return }
+  self.budget = None
   self.daily_rollups.truncate(0)
   for line_view in content.split("\n") {
     let line = line_view.to_owned().trim()

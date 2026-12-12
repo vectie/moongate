@@ -13,17 +13,169 @@ fn ProviderLimitConfig::new(
 }
 
 ///|
-fn TrafficStats::set_provider_limits(
-  self : TrafficStats,
-  provider_id : String,
-  app_type : String,
-  daily_limit_usd~ : String? = None,
-  monthly_limit_usd~ : String? = None,
+// Missing mode means pre-existing policy-only enforcement. Explicit warn/stop
+// mean the same thing on every route, including the final retry permit.
+fn ProviderRouteTarget::limit_mode(self : ProviderRouteTarget) -> String {
+  match self.settings_config {
+    Some({ "limitMode": String("warn"), .. }) => "warn"
+    Some({ "limitMode": String("stop"), .. }) => "stop"
+    _ => "policy"
+  }
+}
+
+///|
+priv struct PeriodSpend {
+  mut daily : Int64
+  mut monthly : Int64
+}
+
+///|
+priv struct BudgetWindow {
+  today : String
+  month : String
+  spend : Map[String, PeriodSpend]
+  mut has_imports : Bool
+}
+
+///|
+fn BudgetWindow::add(
+  self : BudgetWindow,
+  app : String,
+  id : String,
+  day : String,
+  cost : Int64,
 ) -> Unit {
-  self.provider_limits.set(
-    provider_limit_key(provider_id, app_type),
-    ProviderLimitConfig::new(daily_limit_usd~, monthly_limit_usd~),
+  if cost == 0L || !day.has_prefix(self.month) {
+    return
+  }
+  let key = provider_routing_key(app, id)
+  let row = self.spend.get(key).unwrap_or({ daily: 0L, monthly: 0L, })
+  row.monthly += cost
+  if day == self.today {
+    row.daily += cost
+  }
+  self.spend[key] = row
+}
+
+///|
+fn TrafficStats::update_spend(self : TrafficStats, log : RequestLog) -> Unit {
+  guard self.budget is Some(window) else { return }
+  // A proxy can supersede a retained session import (and vice versa).
+  if window.has_imports ||
+    request_log_is_session_import_source(request_log_data_source(log)) {
+    self.budget = None
+  } else {
+    window.add(
+      log.app_type,
+      log.provider_id,
+      trend_local_day_key(log.created_at),
+      request_log_total_cost_nano(log),
+    )
+  }
+}
+
+///|
+fn TrafficStats::spend(
+  self : TrafficStats,
+  app : String,
+  id : String,
+  now : Int32,
+) -> PeriodSpend {
+  let today = trend_local_day_key(now)
+  let window = match self.budget {
+    Some(window) if window.today == today => window
+    _ => {
+      let window : BudgetWindow = {
+        today,
+        month: today[:7].to_owned(),
+        spend: {},
+        has_imports: false,
+      }
+      for row in self.daily_rollups {
+        window.add(row.app_type, row.provider_id, row.date, row.total_cost_nano)
+      }
+      for log in self.request_logs {
+        if request_log_is_session_import_source(request_log_data_source(log)) {
+          window.has_imports = true
+        }
+        if self.request_log_is_effective(log) {
+          window.add(
+            log.app_type,
+            log.provider_id,
+            trend_local_day_key(log.created_at),
+            request_log_total_cost_nano(log),
+          )
+        }
+      }
+      self.budget = Some(window)
+      window
+    }
+  }
+  window.spend
+  .get(provider_routing_key(app, id))
+  .unwrap_or({ daily: 0L, monthly: 0L, })
+}
+
+///|
+fn PeriodSpend::exceeded(
+  self : PeriodSpend,
+  config : ProviderLimitConfig,
+) -> Bool {
+  limit_exceeded(
+    self.daily,
+    config.daily_limit_usd.map(s => parse_decimal_scaled(s, NANO_USD_SCALE)),
+  ) ||
+  limit_exceeded(
+    self.monthly,
+    config.monthly_limit_usd.map(s => parse_decimal_scaled(s, NANO_USD_SCALE)),
   )
+}
+
+///|
+fn ProviderRouter::over_budget(
+  self : ProviderRouter,
+  provider : ProviderRouteTarget,
+) -> Bool {
+  guard provider_limit_config_from_settings(provider.settings_config)
+    is Some(config) else {
+    return false
+  }
+  self.stats
+  .spend(provider.app_type, provider.provider_id, trend_now_seconds())
+  .exceeded(config)
+}
+
+///|
+fn ProviderRouter::budget_blocks(
+  self : ProviderRouter,
+  provider : ProviderRouteTarget,
+  policy~ : Bool = false,
+) -> Bool {
+  match provider.limit_mode() {
+    "warn" => false
+    "stop" => self.over_budget(provider)
+    _ => policy && self.over_budget(provider)
+  }
+}
+
+///|
+fn ProviderRouter::provider_limit_monitor_counts(
+  self : ProviderRouter,
+) -> (Int32, Int32) {
+  let mut configured = 0
+  let mut exceeded = 0
+  for providers in self.providers.values() {
+    for provider in providers.values() {
+      if provider_limit_config_from_settings(provider.settings_config)
+        is Some(_) {
+        configured += 1
+        if self.over_budget(provider) {
+          exceeded += 1
+        }
+      }
+    }
+  }
+  (configured, exceeded)
 }
 
 ///|
@@ -35,32 +187,15 @@ fn TrafficStats::provider_limit_status_json(
   monthly_limit_usd~ : String? = None,
   now_ts~ : Int32? = None,
 ) -> Json {
-  let configured = self.provider_limits.get(
-    provider_limit_key(provider_id, app_type),
+  let daily_limit = daily_limit_usd
+  let monthly_limit = monthly_limit_usd
+  let spend = self.spend(
+    app_type,
+    provider_id,
+    now_ts.unwrap_or(trend_now_seconds()),
   )
-  let daily_limit = match daily_limit_usd {
-    Some(limit) => Some(limit)
-    None =>
-      match configured {
-        Some(config) => config.daily_limit_usd
-        None => None
-      }
-  }
-  let monthly_limit = match monthly_limit_usd {
-    Some(limit) => Some(limit)
-    None =>
-      match configured {
-        Some(config) => config.monthly_limit_usd
-        None => None
-      }
-  }
-  let now_ts = now_ts.unwrap_or(trend_now_seconds())
-  let daily_usage_nano = self.provider_daily_usage_nano(
-    provider_id, app_type, now_ts,
-  )
-  let monthly_usage_nano = self.provider_monthly_usage_nano(
-    provider_id, app_type, now_ts,
-  )
+  let daily_usage_nano = spend.daily
+  let monthly_usage_nano = spend.monthly
   let daily_limit_nano = daily_limit.map(fn(limit) {
     parse_decimal_scaled(limit, NANO_USD_SCALE)
   })
@@ -80,108 +215,6 @@ fn TrafficStats::provider_limit_status_json(
       limit_exceeded(monthly_usage_nano, monthly_limit_nano),
     ),
   })
-}
-
-///|
-fn TrafficStats::provider_limit_exceeded(
-  self : TrafficStats,
-  provider_id : String,
-  app_type : String,
-  now_ts~ : Int32 = trend_now_seconds(),
-) -> Bool {
-  guard self.provider_limits.get(provider_limit_key(provider_id, app_type))
-    is Some(config) else {
-    return false
-  }
-  let daily_limit = config.daily_limit_usd.map(fn(limit) {
-    parse_decimal_scaled(limit, NANO_USD_SCALE)
-  })
-  let monthly_limit = config.monthly_limit_usd.map(fn(limit) {
-    parse_decimal_scaled(limit, NANO_USD_SCALE)
-  })
-  limit_exceeded(
-    self.provider_daily_usage_nano(provider_id, app_type, now_ts),
-    daily_limit,
-  ) ||
-  limit_exceeded(
-    self.provider_monthly_usage_nano(provider_id, app_type, now_ts),
-    monthly_limit,
-  )
-}
-
-///|
-fn TrafficStats::provider_limit_monitor_counts(
-  self : TrafficStats,
-  now_ts~ : Int32 = trend_now_seconds(),
-) -> (Int32, Int32) {
-  let mut configured_count = 0
-  let mut exceeded_count = 0
-  for key, config in self.provider_limits {
-    if config.daily_limit_usd is None && config.monthly_limit_usd is None {
-      continue
-    }
-    configured_count += 1
-    let parts = key.split("|").to_array()
-    if parts.length() != 2 {
-      continue
-    }
-    if self.provider_limit_exceeded(
-        parts[0].to_owned(),
-        parts[1].to_owned(),
-        now_ts~,
-      ) {
-      exceeded_count += 1
-    }
-  }
-  (configured_count, exceeded_count)
-}
-
-///|
-fn TrafficStats::provider_daily_usage_nano(
-  self : TrafficStats,
-  provider_id : String,
-  app_type : String,
-  now_ts : Int32,
-) -> Int64 {
-  let today = trend_local_day_key(now_ts)
-  let mut total = 0L
-  for log in self.request_logs {
-    if log.provider_id == provider_id &&
-      log.app_type == app_type &&
-      trend_local_day_key(log.created_at) == today {
-      total += request_log_total_cost_nano(log)
-    }
-  }
-  total
-}
-
-///|
-fn TrafficStats::provider_monthly_usage_nano(
-  self : TrafficStats,
-  provider_id : String,
-  app_type : String,
-  now_ts : Int32,
-) -> Int64 {
-  let month = trend_local_month_key(now_ts)
-  let mut total = 0L
-  for log in self.request_logs {
-    if log.provider_id == provider_id &&
-      log.app_type == app_type &&
-      trend_local_month_key(log.created_at) == month {
-      total += request_log_total_cost_nano(log)
-    }
-  }
-  total
-}
-
-///|
-fn provider_limit_key(provider_id : String, app_type : String) -> String {
-  "\{provider_id}|\{app_type}"
-}
-
-///|
-fn trend_local_month_key(timestamp : Int32) -> String {
-  @os.local_month_key(timestamp.to_int64())
 }
 
 ///|
