@@ -10,7 +10,8 @@ function connectionState(row, provider, runtime = readinessState) {
   const wired = selected && binding.bound === true && binding.bindingState === "bound" && binding.takeoverEnabled !== false;
   const tested = test?.networkRequestPerformed === true && test?.success === true;
   const running = runtime.healthOk === true && runtime.proxyRunning === true;
-  const ready = !row.warning && binding.installed === true && binding.bindingMode !== "manual" && wired && enabled && running;
+  const blocked = Boolean(binding.next?.error && !binding.next.policy);
+  const ready = !row.warning && binding.installed === true && binding.bindingMode !== "manual" && wired && enabled && running && !blocked;
   let label = "Not connected";
   let tone = "warn";
   if (row.warning) { label = "Connection unavailable"; tone = "bad"; }
@@ -21,6 +22,7 @@ function connectionState(row, provider, runtime = readinessState) {
   else if (binding.bindingState === "stale" || (binding.bound && !wired)) { label = "Needs repair"; tone = "bad"; }
   else if (!wired) label = "Not connected";
   else if (!running) label = "Routing stopped";
+  else if (blocked) { label = "Route blocked"; tone = "warn"; }
   else { label = "Connected"; tone = "good"; }
   return {saved, enabled, selected, wired, tested, running, ready, label, tone, test};
 }

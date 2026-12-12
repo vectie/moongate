@@ -93,27 +93,28 @@ function renderRouteActivity(connection, activity) {
   const issues = activity?.incidents || [];
   const label = value => escapeHtml(uiLabel(value));
   const lines = [];
-  if (connection?.state.wired) {
+  if (connection?.state.wired && !activity?.next) {
     const {provider} = connection;
     lines.push(`<p>${label("Shared Moon apps route")}: <strong>${content(provider.name || provider.id)}</strong> · ${label("Default model")}: ${content(provider.modelMapping?.defaultModel || uiLabel("Unknown"))}</p>`);
   }
   const describe = row => {
-    const model = row.requestModel && row.requestModel !== row.model ? row.requestModel + " → " + row.model : row.model;
+    const local = unsentRoute(row);
+    if (local) return [local.name, requestResult(row), routeTime(row)].map(content).join(" · ");
+    const sent = row.sentModel || row.model;
+    const model = row.requestModel && row.requestModel !== sent ? row.requestModel + " → " + sent : sent;
     return [row.providerName, model, requestScenario(row), requestResult(row), routeTime(row)].map(content).join(" · ");
   };
   const next = activity?.next;
   if (next) {
-    const conditions = [];
-    if (next.policy) conditions.push(label("Routing policy active"));
-    if (next.over) conditions.push(label(next.limitMode === "stop" ? "Limit reached: paused" :
-      next.limitMode === "policy" ? "Limit reached: policy routes only" : "Limit reached: warning only"));
-    if (next.backups?.length) conditions.push(label("Backup order") + ": " + next.backups.map(p =>
-      content(p.name) + " (" + label(p.blocked ? "Limit reached: paused" : billingLabel(p.billing)) + ")").join(" → "));
-    if (conditions.length) lines.push('<p>' + conditions.join(" · ") + '</p>');
+    const scope = connection?.row.app.providerAppType || connection?.row.app.id;
+    const preview = routePreview(next, scope);
+    if (preview && (next.queue || next.policy || !next.error || next.error !== latest?.selectionError)) {
+      lines.push("<p>" + preview + "</p>");
+    }
     if (!latest && activity.historical) lines.push("<p>" + label("Settings changed. Earlier requests are in Requests.") + "</p>");
   }
   if (latest) {
-    const latestLink = issues.length && issues[0].latest.requestId !== latest.requestId
+    const latestLink = (unsentRoute(latest) && next?.error) || (issues.length && issues[0].latest.requestId !== latest.requestId)
       ? `<button type="button" class="button-secondary" data-inspect="${escapeHtml(latest.requestId)}">${label("Details")}</button>` : "";
     lines.push(`<p>${label("Latest request")}: ${describe(latest)} ${latestLink}</p>`);
     if (!latest.success && activity.lastSuccess) lines.push(`<p>${label("Last successful round")}: ${describe(activity.lastSuccess)}</p>`);
@@ -151,11 +152,19 @@ function renderRouteActivity(connection, activity) {
   }
 }
 
-async function inspectRouteRequest(id) {
+function inspectionMarkup(detail, message, id, retry = false) {
+  const button = (action, name) => `<button type="button" class="button-secondary" data-${action}="${escapeHtml(id)}">${escapeHtml(uiLabel(name))}</button>`;
+  const title = detail ? `<strong class="inspection-title">${escapeHtml(uiLabel("Request details"))} · ${escapeHtml(routeTime(detail))} · HTTP ${Number(detail.statusCode)}</strong>` : "";
+  return title + requestDetailMarkup(detail, uiLabel(message)) +
+    (retry ? button("reread", "Read again") : "") + button("inspect", "Close");
+}
+
+async function inspectRouteRequest(id, reread = false) {
   const panel = $("route-inspection");
   if (!panel || !id) return;
+  if (panel.dataset.round) history.replaceState(null, "", "#overview");
   delete panel.dataset.round;
-  if (panel.dataset.request === id) {
+  if (!reread && panel.dataset.request === id) {
     panel.hidden = true;
     delete panel.dataset.request;
     return;
@@ -166,8 +175,7 @@ async function inspectRouteRequest(id) {
   const probe = await safeGetJson(`${endpoints.requestDetail}/${encodeURIComponent(id)}`);
   if (panel.dataset.request !== id) return;
   const detail = probe.ok && probe.data?.requestId === id ? probe.data : null;
-  panel.innerHTML = requestDetailMarkup(detail, uiLabel("Request no longer available")) +
-    `<button type="button" class="button-secondary" data-inspect="${escapeHtml(id)}">${escapeHtml(uiLabel("Close"))}</button>`;
+  panel.innerHTML = inspectionMarkup(detail, probe.ok ? "Request no longer available" : "Could not read request", id, !probe.ok);
 }
 
 function renderGoalCompass(state) {
@@ -241,6 +249,8 @@ function renderGoalCompass(state) {
     );
   } else if (activity?.failed) {
     setPrimaryGoalAction("Refresh", "Could not read recent requests.", "refresh", "");
+  } else if (activity?.next?.error === "moongate_provider_quota_exhausted" && !activity.next.policy && !activity.next.queue) {
+    setPrimaryGoalAction("View limits", "Check the saved estimate limits and available backups.", "provider", "");
   } else if (!observed) {
     setPrimaryGoalAction("Refresh", "Connected. Send a message in MoonDesk to see a request here.", "refresh", "");
   } else {
@@ -530,6 +540,12 @@ $("proxy-stop")?.addEventListener("click", () => {
 });
 
 $("goal-compass")?.addEventListener("click", event => {
+  const retry = event.target.closest("[data-reread]");
+  if (retry) {
+    if ($("route-inspection").dataset.round) openLocation();
+    else inspectRouteRequest(retry.dataset.reread, true).catch(showError);
+    return;
+  }
   const button = event.target.closest("[data-inspect]");
   if (button) inspectRouteRequest(button.dataset.inspect).catch(showError);
 });
@@ -596,8 +612,7 @@ $("binding-rows")?.addEventListener("change", event => {
   const select = event.target.closest('[data-binding-provider]');
   if (!select) return;
   const row = bindingRows.find(row => row.app.id === select.dataset.bindingProvider);
-  const apply = document.querySelector(`[data-binding-action="bind"][data-app="${select.dataset.bindingProvider}"]`);
-  if (apply) apply.disabled = !select.value || (row.binding.bound === true && select.value === row.binding.currentProviderId);
+  if (row) previewBinding(select, row).catch(showError);
 });
 
 $("usage-apply")?.addEventListener("click", () => {
@@ -685,6 +700,10 @@ $("resilience")?.addEventListener("click", (event) => {
     postJson(endpoints.failoverQueue, { appType, providerId }).then(loadResilience).catch(showError);
   } else if (button.dataset.resilienceAction === "remove-failover") {
     deleteJson(endpoints.failoverQueue, { appType, providerId }).then(loadResilience).catch(showError);
+  } else if (button.dataset.resilienceAction === "first") {
+    const ids = Array.from($("failover-queue").querySelectorAll('[data-resilience-action="remove-failover"]'), el => el.dataset.providerId);
+    const updates = [providerId, ...ids.filter(id => id !== providerId)].map((id, sortIndex) => ({id, sortIndex}));
+    postJson(endpoints.providerOrder, {appType, updates}).then(loadResilience).catch(showError);
   }
 });
 
@@ -742,10 +761,16 @@ function syncSidebarNavIndicator() {
   indicator.style.opacity = "1";
 }
 
-function goToPage(page) {
+function goToPage(page, preserveHash = false) {
   const target = document.querySelector(`[data-page-view="${page}"]`);
   if (!target) return;
   activePage = page;
+  const inspection = $("route-inspection");
+  if (!preserveHash && inspection?.dataset.round) {
+    delete inspection.dataset.round;
+    delete inspection.dataset.request;
+    inspection.hidden = true;
+  }
   if (page !== "operations" && typeof invalidateCohortComparison === "function") invalidateCohortComparison("Comparison cleared after navigation; capture a new snapshot");
   document.querySelectorAll("[data-page-view]").forEach((node) => {
     node.classList.toggle("active", node === target);
@@ -768,7 +793,7 @@ function goToPage(page) {
     returnNav.dataset.goto = parent;
     returnNav.textContent = uiLabel(parent === "advanced" ? "Back to Advanced" : "Back to Requests");
   }
-  if (window.location.hash !== `#${page}`) history.replaceState(null, "", `#${page}`);
+  if (!preserveHash && window.location.hash !== `#${page}`) history.replaceState(null, "", `#${page}`);
   window.scrollTo({ top: 0, behavior: "auto" });
   if (dashboardStarted) refresh().catch(showError);
 }
@@ -787,6 +812,20 @@ document.querySelector(".nav")?.addEventListener("click", (event) => {
 });
 
 document.addEventListener("click", (event) => {
+  const queue = event.target.closest("[data-queue-scope]");
+  if (queue) {
+    const panel = $("failover-queue");
+    if (circuitFormDirty && selectedResilienceApp() !== queue.dataset.queueScope) {
+      showError(new Error(uiLabel("Unsaved changes")));
+      return;
+    }
+    $("resilience-app").value = queue.dataset.queueScope;
+    $("resilience").closest("details").open = true;
+    panel.closest("details").open = true;
+    navigateToPage("advanced");
+    panel.closest(".setup-card").scrollIntoView({block:"center"});
+    return;
+  }
   const localMenu = event.target.closest(".local-menu");
   document.querySelectorAll(".local-menu[open]").forEach(menu => { if (menu !== localMenu) menu.open = false; });
   const link = event.target.closest("[data-goto]");
@@ -807,7 +846,7 @@ document.addEventListener("keydown", (event) => {
 function openLocation() {
   const hash = window.location.hash.slice(1);
   const match = /^round\/([0-9a-f-]{36})$/.exec(hash);
-  goToPage(match ? "overview" : hash || "overview");
+  goToPage(match ? "overview" : hash || "overview", Boolean(match));
   const panel = $("route-inspection");
   if (!panel) return;
   delete panel.dataset.round;
@@ -823,8 +862,9 @@ function openLocation() {
     if (panel.dataset.round !== key || activePage !== "overview") return;
     const labels = {received:"Request received", waiting:"Waiting for model output", forwarding:"Forwarding output"};
     const phase = labels[result?.phase];
-    panel.innerHTML = requestDetailMarkup(result?.detail, uiLabel(phase || "Request no longer available")) +
-      `<button type="button" class="button-secondary" data-inspect="${key}">${escapeHtml(uiLabel("Close"))}</button>`;
+    const unobserved = result?.phase === "unobserved";
+    const message = !result ? "Could not read request" : unobserved ? "Request not observed" : phase || "Request no longer available";
+    panel.innerHTML = inspectionMarkup(result?.detail, message, key, !result || unobserved);
     if (phase) setTimeout(read, 2000);
   };
   read();

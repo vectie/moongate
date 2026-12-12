@@ -32,7 +32,8 @@ function providerConfigIdentity(provider, appType, providerId) {
 }
 
 function providerCredentialIdentity(provider) {
-  return firstString(provider, ["credentialState"], provider?.hasApiKey === true ? "stored" : "missing");
+  const state = firstString(provider, ["credentialState"], provider?.hasApiKey === true ? "stored" : "missing");
+  return provider?.routeRevision ? state + ":" + provider.routeRevision : state;
 }
 
 function savedProviderTestResult(provider, appType, providerId) {

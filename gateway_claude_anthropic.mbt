@@ -21,17 +21,7 @@ async fn ProxyService::handle_messages(
   } else {
     "claude"
   }
-  let mut active_provider = self.activate_provider(usage, app_type)
   usage.record_request_context(app_type, default_model)
-  if active_provider is None && self.all_provider_circuits_open(app_type) {
-    usage.write_provider_selection_error(
-      self,
-      app_type,
-      AllProvidersCircuitOpen,
-      w,
-    )
-    return
-  }
   let json_result : Result[Json, Error] = moon_result(() => {
     @json.parse(body_str)
   })
@@ -55,11 +45,6 @@ async fn ProxyService::handle_messages(
         json,
         client_format,
       )
-      active_provider = usage.bind_routing_session(
-        self,
-        app_type,
-        session.session_id,
-      )
       let upstream_session_id = session.upstream_session_id()
       let anthropic_beta = r.headers.get("anthropic-beta")
       let anthropic_request_result : Result[AnthropicRequest, Error] = moon_result(() => {
@@ -82,6 +67,11 @@ async fn ProxyService::handle_messages(
           logger.info(
             "Received Anthropic request for model: \{anthropic_request.model}",
           )
+          let active_provider = usage.bind_routing_session(
+            self,
+            app_type,
+            session.session_id,
+          )
           let model = self.upstream_claude_model(
             anthropic_request.model,
             active_provider,
@@ -97,6 +87,9 @@ async fn ProxyService::handle_messages(
             outbound_model=Some(model),
             session_id=Some(session.session_id),
           )
+          guard self.request_candidates(usage, app_type, w) is Some(providers) else {
+            return
+          }
           if stream {
             self.handle_streaming_request(
               auth,
@@ -111,10 +104,7 @@ async fn ProxyService::handle_messages(
               r.path.to_owned(),
               active_provider,
               app_type,
-              self.selected_provider_chain(
-                app_type,
-                active_provider_id=usage.current_provider_id(),
-              ),
+              providers,
               [],
               anthropic_beta,
               upstream_session_id,
@@ -134,10 +124,7 @@ async fn ProxyService::handle_messages(
               r.path.to_owned(),
               active_provider,
               app_type,
-              self.selected_provider_chain(
-                app_type,
-                active_provider_id=usage.current_provider_id(),
-              ),
+              providers,
               [],
               anthropic_beta,
               upstream_session_id,

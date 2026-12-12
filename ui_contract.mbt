@@ -105,6 +105,7 @@ pub fn moongate_ui_endpoints_json() -> Json {
     "circuitStats": Json::string("/proxy/circuit-breaker-stats"),
     "resetCircuit": Json::string("/proxy/reset-circuit-breaker"),
     "failoverQueue": Json::string("/proxy/failover-queue"),
+    "providerOrder": Json::string("/providers/sort-order"),
     "availableFailover": Json::string("/proxy/available-failover-providers"),
     "autoFailover": Json::string("/proxy/auto-failover-enabled"),
     "providerLimits": Json::string("/usage/provider-limits"),

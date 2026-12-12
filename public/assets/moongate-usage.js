@@ -179,7 +179,7 @@ function readRequestQuery() {
   const endDate = Math.floor(Date.now() / 1000);
   return {
     appType: $("request-app")?.value || "",
-    providerName: ($("request-provider")?.value || "").trim(),
+    [$("request-match")?.value === "actual" ? "providerName" : "relatedProvider"]: ($("request-provider")?.value || "").trim(),
     model: ($("request-model")?.value || "").trim(),
     statusCode,
     ...(range === "all" ? {} : { startDate: endDate - Number(range) }),
@@ -195,7 +195,8 @@ function requestTime(value) {
 
 function requestQueryDescription(query) {
   if (!query) return "No applied query";
-  return `App: ${query.appType || "all"}; provider name contains: ${query.providerName || "any"}; model contains: ${query.model || "any"}; status: ${query.statusCode || "any"}; UTC interval: ${query.startDate == null ? "earliest retained" : requestTime(query.startDate)} through ${requestTime(query.endDate)}`;
+  const match = query.relatedProvider != null ? uiLabel("Related requests") : uiLabel("Sent to");
+  return `App: ${query.appType || "all"}; ${match}: ${query.relatedProvider || query.providerName || "any"}; model contains: ${query.model || "any"}; status: ${query.statusCode || "any"}; UTC interval: ${query.startDate == null ? "earliest retained" : requestTime(query.startDate)} through ${requestTime(query.endDate)}`;
 }
 
 function requestValue(value) {
@@ -208,7 +209,25 @@ function requestMeasure(value, unit = "") {
   return `${String(value)}${unit}${Number(value) === 0 ? " (zero or unavailable)" : ""}`;
 }
 
+const localRouteErrors = new Map([
+  ["moongate_provider_quota_exhausted", "Estimated limit reached"],
+  ["moongate_all_providers_circuit_open", "Providers temporarily unavailable"],
+  ["moongate_no_provider_capacity", "No available capacity"],
+  ["moongate_no_providers_configured", "No eligible provider"],
+]);
+
+function unsentRoute(row) {
+  const trace = row?.route || row;
+  if (!trace?.selectionError || (row.providerId && row.providerId !== "unknown") || trace.attempts?.length) return null;
+  return {
+    name: trace.selectedName || trace.selectedProvider || uiLabel("No provider selected"),
+    reason: uiLabel(localRouteErrors.get(trace.selectionError) || "No eligible provider"),
+  };
+}
+
 function requestResult(row) {
+  const local = unsentRoute(row);
+  if (local) return uiLabel("Not sent") + " · " + local.reason;
   const outcome = row.route?.outcome || row.outcome;
   const results = {completed: "Completed", tool_call: "Tool call returned", incomplete: "Incomplete output",
     upstream_error: "Upstream failed", cancelled: "Cancelled by client", missing_terminal: "Stream ended early"};
@@ -221,10 +240,10 @@ function requestScenario(row) {
 }
 
 function requestAdvice(row) {
-  if ((row.route?.selectionError || row.reason || "").endsWith("provider_quota_exhausted")) return "Check the saved estimate limits and available backups.";
+  if ((row.route?.selectionError || row.selectionError || row.reason || "").endsWith("provider_quota_exhausted")) return "Check the saved estimate limits and available backups.";
   if (row.statusCode === 429) return "Check quota and rate limits before retrying.";
   if ([401, 403].includes(row.statusCode)) return "Check the provider credentials and model access.";
-  if (row.route?.selectionError || row.stage === "routing") return "Check the selected provider and fallback queue.";
+  if (row.route?.selectionError || row.selectionError || row.stage === "routing") return "Check the selected provider and fallback queue.";
   if ((row.outcome || row.route?.outcome) === "incomplete") return "Check the output limit and model restrictions.";
   if ((row.outcome || row.route?.outcome) === "missing_terminal") return "Check the upstream stream and any partial output before retrying.";
   return "Check the upstream status before retrying.";
@@ -264,12 +283,12 @@ function requestRouteFields(row) {
   add("Billing source", billingLabel(trace.billing));
   add("Access", ({api:"API", oauth:"OAuth", acp:"ACP"})[trace.access]);
   const reasons = {selected: "Selected provider", policy: "Routing policy active", queue: "Fallback queue active", failover: "Switched provider"};
-  if (trace.reason) add("Routing", uiLabel(reasons[trace.reason] || "Unknown"));
+  if (trace.reason) add("Routing", [trace.initialReason, trace.reason].filter(Boolean).map(key => uiLabel(reasons[key] || "Unknown")).join(" → "));
   if (trace.selectionError) add("Selection error", trace.selectionError);
   if (trace.blockedFallback) add("Blocked billing change", trace.blockedFallback);
-  if (trace.selectedProvider && trace.selectedProvider !== row.providerId) add("Selected provider", trace.selectedProvider);
+  if (trace.selectedProvider && trace.selectedProvider !== row.providerId) add("Selected provider", trace.selectedName || trace.selectedProvider);
   for (const attempt of previousAttempts(row)) {
-    add("Previous attempt", [attempt.providerId, attempt.access, attempt.billing && billingLabel(attempt.billing), attempt.model, attempt.status].filter(Boolean).join(" · "));
+    add("Previous attempt", [attempt.providerName || attempt.providerId, attempt.access, attempt.billing && billingLabel(attempt.billing), attempt.model, attempt.status].filter(Boolean).join(" · "));
   }
   add("Default model", trace.defaultModel);
   add("Requested model", trace.explicitModel ? row.requestModel : uiLabel("Default"));
@@ -292,7 +311,7 @@ function requestRouteFields(row) {
 function requestEvidence(row) {
   const trace = row.route || {};
   return [
-    ["Model outcome", requestValue(trace.outcome)],
+    ["Model outcome", requestValue(localRouteErrors.has(trace.selectionError) ? trace.selectionError : trace.outcome)],
     ["Stage", requestValue(requestStage(row))],
     ["Selected provider", requestValue(trace.selectedProvider)],
     ["Previous attempts", requestValue(previousAttempts(row)
@@ -334,6 +353,13 @@ function requestDetailMarkup(detail, message) {
     `<div><span>${escapeHtml(uiLabel(label))}</span><strong>${escapeHtml(value === "Unavailable" ? uiLabel(value) : value)}</strong></div>`
   ).join("");
   if (!detail?.route) return render(fields);
+  const local = unsentRoute(detail);
+  if (local) return render([
+    ["Selected provider", local.name], ["Status", requestResult(detail)],
+    ["Next step", uiLabel(requestAdvice(detail))], ["Requested model", detail.requestModel || detail.model],
+  ]) + `<details><summary>${escapeHtml(uiLabel("Request metadata"))}</summary><div class="detail-grid">${render(
+    fields.filter(([key]) => ["Request ID", "App", "HTTP status", "Created UTC"].includes(key))
+  )}</div></details>`;
   const primary = new Set(["Provider", "HTTP status", "Duration ms", "Estimated cost USD"]);
   const omit = new Set(["Model", "Request model", "First token ms", "Latency ms", "Streaming"]);
   const metadata = fields.filter(([label]) => !primary.has(label) && !omit.has(label));
@@ -379,9 +405,10 @@ function renderLogs(data) {
   for (const row of data.data) {
     const div = document.createElement("div");
     div.className = "log-item";
-    div.innerHTML = `<strong>${escapeHtml(requestValue(row.providerName))} · ${escapeHtml(requestValue(row.model))}</strong>
+    const local = unsentRoute(row);
+    div.innerHTML = `<strong>${content(local?.name || requestValue(row.providerName))} · ${content(row.route?.sentModel || requestValue(row.model))}</strong>
       <small>${escapeHtml([requestTime(row.createdAt), requestValue(row.appType), "HTTP " + requestValue(row.statusCode), requestResult(row)].join(" · "))}</small>
-      <small>${escapeHtml([uiLabel("Estimated cost USD") + ": " + uiLabel(requestEstimate(row)), uiLabel("Duration ms") + ": " + uiLabel(requestValue(row.durationMs ?? row.latencyMs))].join(" · "))}</small>
+      ${local ? "" : `<small>${escapeHtml([uiLabel("Estimated cost USD") + ": " + uiLabel(requestEstimate(row)), uiLabel("Duration ms") + ": " + uiLabel(requestValue(row.durationMs ?? row.latencyMs))].join(" · "))}</small>`}
       <button type="button" data-request-id="${escapeHtml(row.requestId)}">${escapeHtml(uiLabel("Details"))}</button>`;
     target.appendChild(div);
   }
@@ -439,6 +466,7 @@ async function applyRequestFilters(reset = false) {
   if (reset) {
     for (const id of ["request-app", "request-provider", "request-model", "request-status"]) if ($(id)) $(id).value = "";
     if ($("request-range")) $("request-range").value = "604800";
+    if ($("request-match")) $("request-match").value = "related";
   }
   let query;
   try { query = readRequestQuery(); }

@@ -55,6 +55,10 @@
 .route-activity strong { color: var(--text); }
 .route-activity .route-issue strong { color: var(--warn); }
 .route-activity summary { cursor: pointer; }
+.binding-preview { display: block; margin-top: 4px; line-height: 1.5; overflow-wrap: anywhere; }
+.binding-preview:empty { display: none; }
+.inspection-title { grid-column: 1 / -1; background: var(--panel); padding: 12px; font-size: var(--text-control); font-weight: 500; }
+.binding-preview button, .route-activity [data-queue-scope] { min-height: 28px; padding: 2px 8px; }
 #route-inspection > button { grid-column: 1 / -1; }
 #binding-rows td small, .binding-impact { display: block; max-width: 33ch; overflow-wrap: anywhere; white-space: normal; }
 .binding-impact { margin-top: 4px; font-size: var(--text-meta); color: var(--text-2); }
@@ -2283,6 +2287,16 @@ td select,
 }
 
 .request-filters label { display: grid; gap: 6px; }
+#request-filters { align-items: end; }
+#request-filters label { min-width: 0; }
+#request-filters .filter-row { grid-column: span 2; }
+#request-log .log-item strong { font-family: inherit; font-size: var(--text-control); font-weight: 500; line-height: 1.5; }
+#request-log .log-item small { font-size: 12px; color: var(--text-2); }
+@media (max-width: 520px) {
+  #request-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #request-filters select, #request-filters input { max-width: 100%; }
+  #requests #request-page-summary { min-width: 0; flex: 0 0 100%; order: -1; }
+}
 .request-master-detail:has(> #request-detail-panel[hidden]) { grid-template-columns: minmax(0, 1fr); }
 #request-filters, #requests > .request-pagination { padding-inline: 16px; }
 .request-master-detail .panel-head { flex-wrap: wrap; }

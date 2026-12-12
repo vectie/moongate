@@ -210,16 +210,8 @@ fn CircuitBreaker::is_available(
   self : CircuitBreaker,
   now_ms~ : Int32 = @async.now().to_int(),
 ) -> Bool {
-  match self.state {
-    Closed | HalfOpen => true
-    Open =>
-      if self.open_timeout_elapsed(now_ms) {
-        self.transition_to_half_open()
-        true
-      } else {
-        false
-      }
-  }
+  // Only allow_request changes state and reserves a half-open probe.
+  self.state != Open || self.open_timeout_elapsed(now_ms)
 }
 
 ///|
@@ -555,7 +547,7 @@ fn ProviderRouteTarget::to_moon_provider_json(
   if self.notes is Some(notes) {
     obj["notes"] = Json::string(notes)
   }
-  if include_secrets && self.revision is Some(revision) {
+  if self.revision is Some(revision) {
     obj["routeRevision"] = Json(revision)
   }
   if include_secrets && self.api_key is Some(api_key) {
@@ -686,6 +678,7 @@ fn ProviderSelectionError::to_string(self : ProviderSelectionError) -> String {
 priv struct ProviderSelection {
   providers : Array[ProviderRouteTarget]
   error : ProviderSelectionError?
+  branch : String
 }
 
 ///|
@@ -764,17 +757,17 @@ fn provider_health_key(app_type : String, provider_id : String) -> String {
 fn ProviderSelection::ok(
   providers : Array[ProviderRouteTarget],
 ) -> ProviderSelection {
-  { providers, error: None, }
+  { providers, error: None, branch: "selected", }
 }
 
 ///|
 fn ProviderSelection::err(error : ProviderSelectionError) -> ProviderSelection {
-  { providers: [], error: Some(error), }
+  { providers: [], error: Some(error), branch: "selected", }
 }
 
 ///|
 fn ProviderSelection::is_ok(self : ProviderSelection) -> Bool {
-  self.error is None
+  self.error == None
 }
 
 ///|
@@ -1745,17 +1738,17 @@ fn ProviderRouter::select_providers(
   now_ms~ : Int32 = @async.now().to_int(),
   session_key~ : String? = None,
 ) -> ProviderSelection {
-  let baseline = if self.auto_failover_enabled.get(app_type).unwrap_or(false) {
-    self.select_failover_queue(app_type, now_ms)
-  } else {
-    self.select_current_provider(app_type)
-  }
   self.observe_shadow_routing(app_type, now_ms, session_key~)
   match self.active_routing_policies.get(app_type) {
-    Some(policy) if self.routing_policy_uses_canary(policy, session_key~) =>
-      self.select_with_routing_policy(policy, now_ms, session_key~)
-    None => baseline
-    Some(_) => baseline
+    Some(policy) if self.routing_policy_uses_canary(policy, session_key~) => {
+      let selection = self.select_with_routing_policy(
+        policy,
+        now_ms,
+        session_key~,
+      )
+      { ..selection, branch: "policy", }
+    }
+    _ => self.baseline(app_type, self.current_provider_id(app_type), now_ms)
   }
 }
 
@@ -2250,59 +2243,66 @@ fn provider_router_prometheus_metrics(router : ProviderRouter) -> String {
 }
 
 ///|
-fn ProviderRouter::select_current_provider(
+fn ProviderRouter::baseline(
   self : ProviderRouter,
   app_type : String,
-) -> ProviderSelection {
-  guard self.current_provider_ids.get(app_type) is Some(provider_id) else {
-    return ProviderSelection::err(NoProvidersConfigured)
-  }
-  match self.provider_by_id(app_type, provider_id) {
-    Some(provider) if provider.enabled && self.budget_blocks(provider) =>
-      ProviderSelection::err(ProviderQuotaExhausted)
-    Some(provider) if provider.enabled => ProviderSelection::ok([provider])
-    _ => ProviderSelection::err(NoProvidersConfigured)
-  }
-}
-
-///|
-fn ProviderRouter::select_failover_queue(
-  self : ProviderRouter,
-  app_type : String,
+  selected : String?,
   now_ms : Int32,
 ) -> ProviderSelection {
-  let queue = self.ordered_failover_queue(app_type)
+  let auto = self.auto_failover_enabled_for_app(app_type)
+  let ids = if auto {
+    self.ordered_failover_queue(app_type)
+  } else {
+    match selected {
+      Some(id) => [id]
+      None => []
+    }
+  }
   let providers : Array[ProviderRouteTarget] = []
   let mut over = false
-  let mut circuit_open_count = 0
-  for provider_id in queue {
-    guard self.provider_by_id(app_type, provider_id) is Some(provider) else {
-      continue
-    }
-    if !provider.enabled {
+  let mut open = false
+  let mut busy = false
+  for provider_id in ids {
+    guard self.provider_by_id(app_type, provider_id) is Some(provider) &&
+      provider.enabled else {
       continue
     }
     if self.budget_blocks(provider) {
       over = true
       continue
     }
-    let breaker = self.breaker_for(app_type, provider.provider_id)
-    if breaker.is_available(now_ms~) {
-      providers.push(provider)
-    } else {
-      circuit_open_count += 1
+    if self.circuit_breakers.get(circuit_key(app_type, provider_id))
+      is Some(breaker) {
+      if !breaker.is_available(now_ms~) {
+        open = true
+        continue
+      }
+      if breaker.state == HalfOpen && breaker.half_open_requests > 0 {
+        busy = true
+        continue
+      }
     }
+    if self.provider_at_capacity(app_type, provider_id) {
+      busy = true
+      continue
+    }
+    providers.push(provider)
   }
-  if !providers.is_empty() {
-    return ProviderSelection::ok(providers)
-  }
-  if over {
-    return ProviderSelection::err(ProviderQuotaExhausted)
-  }
-  if !queue.is_empty() && circuit_open_count == queue.length() {
+  let selection = if !providers.is_empty() {
+    ProviderSelection::ok(providers)
+  } else if busy {
+    ProviderSelection::err(NoProviderCapacity)
+  } else if over {
+    ProviderSelection::err(ProviderQuotaExhausted)
+  } else if open {
     ProviderSelection::err(AllProvidersCircuitOpen)
   } else {
     ProviderSelection::err(NoProvidersConfigured)
+  }
+  if auto {
+    { ..selection, branch: "queue", }
+  } else {
+    selection
   }
 }
 

@@ -58,7 +58,7 @@ function renderResilienceProviders(providers) {
   return select.value;
 }
 
-function renderProviderActionStack(id, rows, emptyText, action) {
+function renderProviderActionStack(id, rows, emptyText, action, providers) {
   const target = $(id);
   if (!target) return;
   target.innerHTML = "";
@@ -66,17 +66,18 @@ function renderProviderActionStack(id, rows, emptyText, action) {
     target.innerHTML = `<div class="row-card"><strong>${escapeHtml(emptyText)}</strong><small>Nothing to change here.</small></div>`;
     return;
   }
-  for (const row of rows.slice(0, 10)) {
+  for (const [index, row] of rows.entries()) {
     const { id: providerId, name } = compactProviderLabel(row);
-    const provider = providerById(selectedResilienceApp(), providerId) || row;
+    const provider = providers.get(providerId) || row;
     const source = (provider.settingsConfig || provider).billingSource;
     const div = document.createElement("div");
     div.className = "row-card";
     div.innerHTML = `
       <div>
-        <strong>${escapeHtml(name)}</strong>
+        <strong>${action === "remove-failover" ? (index + 1) + ". " : ""}${content(name)}</strong>
         <small>${escapeHtml(uiLabel("Billing source"))}: ${escapeHtml(billingLabel(source))}</small>
       </div>
+      ${index && action === "remove-failover" ? `<button type="button" class="button-secondary" data-resilience-action="first" data-provider-id="${escapeHtml(providerId)}">${escapeHtml(uiLabel("Move to first"))}</button>` : ""}
       <button type="button" data-resilience-action="${escapeHtml(action)}" data-provider-id="${escapeHtml(providerId)}">
         ${action === "remove-failover" ? "Remove" : "Add"}
       </button>
@@ -169,8 +170,9 @@ async function loadResilience() {
   text("resilience-queue-count", compact(queueRows.length));
   setSetupState("resilience-circuit-status", circuitFormDirty ? "Unsaved changes" : circuitConfig.ok ? "Configured" : "Unavailable", circuitConfig.ok && !circuitFormDirty);
   setSetupState("resilience-stream-status", streamFormDirty ? "Unsaved changes" : streamConfig.ok ? "Configured" : "Unavailable", streamConfig.ok && !streamFormDirty);
-  renderProviderActionStack("failover-queue", queueRows, "No backup providers yet", "remove-failover");
-  renderProviderActionStack("available-failover", availableRows, "No other providers available", "add-failover");
+  const inventory = new Map(providers.map(p => [p.id || p.providerId, p]));
+  renderProviderActionStack("failover-queue", queueRows, "No backup providers yet", "remove-failover", inventory);
+  renderProviderActionStack("available-failover", availableRows, "No other providers available", "add-failover", inventory);
   const providerResult = await loadResilienceProvider();
   return {
     warningCount: providerResult.warningCount || [providersProbe, circuitConfig, streamConfig, autoFailover, queue, available]

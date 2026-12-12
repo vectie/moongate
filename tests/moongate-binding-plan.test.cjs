@@ -48,6 +48,11 @@ test('manual checks and saved credentials are separate from active wiring',()=>{
  row.binding.currentProviderId='new';row.binding.bound=true;
  assert.equal(h.run("connectionState(rows[0],configuredConnectionProvider(rows[0])).label"),"Connected");
  assert.equal(h.run("connectionState(rows[0],configuredConnectionProvider(rows[0])).tested"),false);
+ row.binding.next={error:'moongate_provider_quota_exhausted'};
+ const blocked=h.run("connectionState(rows[0],configuredConnectionProvider(rows[0]))");
+ assert.equal(blocked.wired,true);
+ assert.equal(blocked.ready,false);
+ assert.equal(blocked.label,'Route blocked');
  row.binding.takeoverEnabled=false;
  assert.equal(h.run("connectionState(rows[0],configuredConnectionProvider(rows[0])).label"),"Needs repair");
 });

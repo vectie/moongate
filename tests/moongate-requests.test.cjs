@@ -118,6 +118,28 @@ test("ordinary requests do not initialize investigation tools until opened", asy
   assert.equal(h.run("requestSubsetUI.section.hidden"), true);
 });
 
+test("local refusals show the selected name but never invent a sent request", async () => {
+  const denied = row("blocked", {providerId:"unknown", providerName:"unknown", statusCode:503,
+    route:{selectedProvider:"b", selectedName:"<Solar>", selectionError:"moongate_provider_quota_exhausted", raw:"private"}});
+  const h = harness(async () => page([denied]));
+  h.context.denied = denied;
+  await h.run("applyRequestFilters()");
+  const detail = h.run("requestDetailMarkup(denied)");
+  assert.match(detail, /&lt;Solar&gt;/);
+  assert.match(detail, /Not sent · Estimated limit reached/);
+  assert.doesNotMatch(detail, /unknown|Unavailable|Forwarded model|private/);
+  const csv = h.run("requestPageCsv()");
+  assert.match(csv, /moongate_provider_quota_exhausted/);
+  assert.doesNotMatch(csv, /private/);
+  denied.route.selectionError = "raw private error";
+  assert.doesNotMatch(h.run("JSON.stringify(requestEvidence(denied))"), /private/);
+  h.get("request-match").value = "actual";
+  h.get("request-provider").value = "Solar";
+  assert.equal(h.run("readRequestQuery().providerName"), "Solar");
+  await h.run("applyRequestFilters(true)");
+  assert.equal(h.get("request-match").value, "related");
+});
+
 test("paging uses the applied query and fixed interval; apply and reset return to page one", async () => {
   const calls = [];
   const h = harness(async (url) => {
@@ -139,12 +161,12 @@ test("paging uses the applied query and fixed interval; apply and reset return t
   assert.equal(h.get("request-next").disabled, true);
   await h.run("changeRequestPage(1)");
   assert.equal(calls.length, 3);
-  assert.equal(calls[1].get("providerName"), calls[0].get("providerName"));
+  assert.equal(calls[1].get("relatedProvider"), calls[0].get("relatedProvider"));
   assert.equal(calls[2].get("endDate"), calls[0].get("endDate"));
   assert.equal(calls[2].get("startDate"), calls[0].get("startDate"));
   await h.run("applyRequestFilters()");
   assert.equal(calls[3].get("page"), "0");
-  assert.equal(calls[3].get("providerName"), "not applied");
+  assert.equal(calls[3].get("relatedProvider"), "not applied");
   await h.run("applyRequestFilters(true)");
   assert.equal(calls[4].get("page"), "0");
   assert.equal(calls[4].has("providerName"), false);
@@ -382,6 +404,7 @@ test("native seeded routes cross into the real UI state, detail and export pipel
   assert.match(h.get("request-page-summary").textContent, /Showing 37–37 of 37/);
   await h.run("changeRequestPage(-1)"); await checkPage();
   h.get("request-app").value = "claude";
+  h.get("request-match").value = "actual";
   h.get("request-provider").value = "ALPHA";
   h.get("request-model").value = "MOON";
   h.get("request-status").value = "200";
@@ -576,7 +599,7 @@ test("comparison controls diagnose a failed request against a kept successful re
   const context = h.run("requestComparisonUI.context.textContent");
   assert.match(context, /Baseline: failed-1\nObserved UTC: .+\nSource page: 1/);
   assert.match(context, /Candidate: success-2\nObserved UTC: .+\nSource page: 2/);
-  assert.match(context, /App: all; provider name contains: any/);
+  assert.match(context, /App: all; Related requests: any/);
   assert.match(h.run("requestComparisonUI.status.textContent"), /kept observations, not a live refresh/);
   h.run("requestComparisonUI.swap.events.click()");
   assert.equal(comparisonRows(h).find(row => row[0] === "Latency ms")[4], "+600 ms (approx.)");

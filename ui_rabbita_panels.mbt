@@ -415,7 +415,7 @@ fn moongate_rabbita_resilience_panel() -> @html.Html {
       @html.div(class="resilience-grid", [
         @html.div(class="setup-card", [
           @html.div(class="setup-card-head", [
-            @html.strong("Backup order"),
+            @html.strong("Queue order"),
             @html.button(
               id="resilience-toggle-auto",
               class="button-secondary",
@@ -679,8 +679,15 @@ fn moongate_rabbita_request_log_panel() -> @html.Html {
         ]),
       ]),
       @html.label([
-        @html.span("Provider name contains"),
+        @html.span("Provider"),
         @html.input(id="request-provider", placeholder="Any provider"),
+      ]),
+      @html.label([
+        @html.span("Match provider"),
+        @html.select(id="request-match", [
+          @html.option(value="related", "Related requests"),
+          @html.option(value="actual", "Sent to"),
+        ]),
       ]),
       @html.label([
         @html.span("Model contains"),
@@ -691,11 +698,7 @@ fn moongate_rabbita_request_log_panel() -> @html.Html {
         @html.input(id="request-status", placeholder="Any status, e.g. 200"),
       ]),
       @html.div(class="filter-row", [
-        @html.button(
-          id="request-apply",
-          type_="submit",
-          "Apply / refresh interval",
-        ),
+        @html.button(id="request-apply", type_="submit", "Show latest"),
         @html.button(
           id="request-reset",
           class="button-secondary",
@@ -745,7 +748,7 @@ fn moongate_rabbita_request_log_panel() -> @html.Html {
         id="request-retry",
         class="button-secondary",
         type_="button",
-        "Reload page",
+        "Reread this page",
       ),
     ]),
     @html.div(

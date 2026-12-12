@@ -628,6 +628,10 @@ async fn ProxyService::app_binding_status_json(
     "bindingState": Json::string(state),
     "managedBindingFound": Json::boolean(managed),
     "bound": Json::boolean(bound),
+    "next": self.provider_router.next_route(
+      provider_app_type,
+      current_id.unwrap_or(""),
+    ),
     "configPath": Json::string(config_path),
     "configuredUrl": optional_string_json(
       moon_binding_display_url(configured_url),
@@ -658,6 +662,16 @@ async fn ProxyService::handle_get_app_binding(
   let body = proxy_json_body(r)
   guard provider_app_from_request(r.path, body) is Some(app_type) else {
     write_usage_bad_request(w, "missing_app")
+    return
+  }
+  if usage_string_from_request(r.path, body, "previewProviderId") is Some(id) {
+    write_usage_json(
+      w,
+      self.provider_router.next_route(
+        moon_binding_provider_app_type(app_type),
+        id,
+      ),
+    )
     return
   }
   write_usage_json(w, self.app_binding_status_json(app_type, host, port))

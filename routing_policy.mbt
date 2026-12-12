@@ -313,42 +313,6 @@ fn ProviderRouter::active_routing_requires_session(
 }
 
 ///|
-fn ProviderRouter::provider_chain_after_activation(
-  self : ProviderRouter,
-  app_type : String,
-  active_provider_id : String?,
-  now_ms~ : Int32 = @async.now().to_int(),
-) -> ProviderSelection {
-  guard active_provider_id is Some(active_provider_id) else {
-    return self.select_providers(app_type, now_ms~)
-  }
-  let policy = self.active_routing_policies
-    .get(app_type)
-    .unwrap_or(@routing.default_priority_policy(app_type, moongate_epoch_ms()))
-  let candidates = self.routing_candidates(policy, now_ms)
-  let ordered : Array[ProviderRouteTarget] = []
-  match self.provider_by_id(app_type, active_provider_id) {
-    Some(provider) => ordered.push(provider)
-    None => ()
-  }
-  for candidate in candidates {
-    if candidate.provider_id == active_provider_id ||
-      !@routing.candidate_review(candidate).eligible {
-      continue
-    }
-    match self.provider_by_id(app_type, candidate.provider_id) {
-      Some(provider) => ordered.push(provider)
-      None => ()
-    }
-  }
-  if ordered.is_empty() {
-    ProviderSelection::err(NoProvidersConfigured)
-  } else {
-    ProviderSelection::ok(ordered)
-  }
-}
-
-///|
 fn ProviderRouter::observe_shadow_routing(
   self : ProviderRouter,
   app_type : String,

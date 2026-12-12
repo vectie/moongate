@@ -77,6 +77,7 @@ fn UsageService::status_json(
 priv struct UsageRequest {
   service : UsageService
   context : UsageRequestContext
+  mut selection : ProviderSelection
 }
 
 ///|
@@ -84,7 +85,11 @@ fn UsageService::begin_request(
   self : UsageService,
   request_bytes : Int32,
 ) -> UsageRequest {
-  { service: self, context: self.stats.begin_request(request_bytes), }
+  {
+    service: self,
+    context: self.stats.begin_request(request_bytes),
+    selection: ProviderSelection::err(NoProvidersConfigured),
+  }
 }
 
 ///|
@@ -147,33 +152,18 @@ fn UsageRequest::current_provider_id(self : UsageRequest) -> String? {
 }
 
 ///|
-fn UsageRequest::clear_provider_target(self : UsageRequest) -> Unit {
-  self.context.provider_id = None
-  self.context.provider_name = None
-  self.context.used_half_open_permit = false
-}
-
-///|
 fn UsageRequest::bind_routing_session(
   self : UsageRequest,
   proxy : ProxyService,
   app_type : String,
   raw_session_key : String,
 ) -> ProviderRouteTarget? {
-  if !proxy.provider_router.active_routing_requires_session(app_type) {
-    return match self.current_provider_id() {
-      Some(provider_id) =>
-        proxy.provider_router.provider_by_id(app_type, provider_id)
-      None => None
-    }
+  let key = if proxy.provider_router.active_routing_requires_session(app_type) {
+    Some(routing_session_key_digest(raw_session_key))
+  } else {
+    None
   }
-  self.release_provider_permit_neutral(proxy)
-  self.clear_provider_target()
-  proxy.activate_provider(
-    self,
-    app_type,
-    session_key=Some(routing_session_key_digest(raw_session_key)),
-  )
+  proxy.activate_provider(self, app_type, session_key=key)
 }
 
 ///|
@@ -550,9 +540,6 @@ async fn UsageRequest::write_provider_selection_error(
 ) -> Unit {
   self.context.trace["selectionError"] = Json(
     provider_selection_error_code(error),
-  )
-  self.context.trace["selectedProvider"] = optional_string_json(
-    proxy.provider_router.current_provider_id(app_type),
   )
   let status_code = provider_selection_error_status(error)
   let body = provider_selection_error_json(error, app_type).stringify()
@@ -1259,6 +1246,9 @@ fn usage_request_log_filters_from_request(
   RequestLogFilters::new(
     app_type=usage_string_from_request(path, filter_body, "appType"),
     provider_name=usage_string_from_request(path, filter_body, "providerName"),
+    related_provider=usage_string_from_request(
+      path, filter_body, "relatedProvider",
+    ),
     model=usage_string_from_request(path, filter_body, "model"),
     status_code=usage_int_from_request(path, filter_body, "statusCode"),
     start_date=usage_int_from_request(path, filter_body, "startDate"),

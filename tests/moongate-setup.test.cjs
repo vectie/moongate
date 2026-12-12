@@ -30,7 +30,7 @@ function element() {
       toggle: (name, on) => on ? classes.add(name) : classes.delete(name),
       contains: (name) => classes.has(name),
     },
-    setAttribute() {}, closest: () => null, options: [],
+    setAttribute() {}, addEventListener() {}, closest: () => null, options: [],
     appendChild(child) { this.children.push(child); },
     set innerHTML(value) { this.markup = value; this.children = []; },
     get innerHTML() { return this.markup || ""; },
@@ -64,6 +64,17 @@ function harness(fetch = async () => response({ token: "dummy-control-token" }))
   vm.runInContext(asset("moongate-core.js"), context);
   return { context, get, run: (source) => vm.runInContext(source, context) };
 }
+
+test("binding and graph describe an ordered queue, not a failed first attempt", () => {
+  const h = harness();
+  h.run(asset("moongate-usage.js"));
+  h.run(asset("moongate-setup.js"));
+  h.context.next = {queue:true, first:{name:"Lunar",billing:"metered"},backups:[{name:"<Solar>",billing:"plan"}]};
+  const text = h.run("routePreview(next, 'openclaw')");
+  assert.match(text, /Queue order.*Lunar.*Pay per use.*&lt;Solar&gt;.*Subscription or plan.*Edit order/);
+  assert.doesNotMatch(text, /Failed|Switched provider/);
+  assert.doesNotMatch(h.run("routePreview(next, 'openclaw', true)"), /Edit order/);
+});
 
 function providerHarness() {
   const h = harness();

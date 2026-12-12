@@ -1,5 +1,20 @@
 # MoonGate project handoff
 
+## Routing intent — 2026-12-12
+
+[Reproductions, implementation and verification](ROUTE_INTENT_2026-12-12.md).
+Rebinding does not reorder an existing failover queue. Use the read-only
+baseline for previews; calling the live selector advances canary and shadow
+state. Resolve the session before selecting and keep that decision for retries.
+Record the selected revision even when no upstream was contacted. Search
+related requests by selection, attempts and destination; do not rewrite the
+accounting provider. A queue request can have a failed first attempt even
+when the final provider matches the binding. Test the actual outbound bytes.
+
+For browser checks use the opt-in UI fixture with `MOONGATE_UI_QUEUE=1`.
+Advanced settings need their own provider inventory, not the Providers
+page's cache. Deep links identify a specific round, not the latest one.
+
 ## Route consistency — 2026-12-12
 
 [Implementation and verification](ROUTE_CONSISTENCY_2026-12-12.md) supersedes

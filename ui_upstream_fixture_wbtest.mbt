@@ -77,6 +77,7 @@ async test "loopback upstream for provider editor qualification" {
         gateway.control.initialize()
         gateway.usage.stats.enable_persistent_store()
         for name in ["Lunar", "Solar"] {
+          let solar = name == "Solar"
           gateway.proxy.provider_router.upsert_provider(
             ProviderRouteTarget::new(
               app_type="openclaw",
@@ -85,11 +86,31 @@ async test "loopback upstream for provider editor qualification" {
               api_format=Some("openai_chat"),
               base_url=Some("http://127.0.0.1:15734/v1"),
               api_key=Some("fixture-only"),
+              settings_config=Some({
+                "billingSource": if solar {
+                  "plan"
+                } else {
+                  "metered"
+                },
+              }),
               model_mapping=Some(
-                ModelMapping::new(default_model=Some("fixture-free:free")),
+                ModelMapping::new(
+                  default_model=Some(
+                    if solar {
+                      "fixture-second"
+                    } else {
+                      "fixture-free:free"
+                    },
+                  ),
+                ),
               ),
             ),
           )
+        }
+        if @env.get_env_var("MOONGATE_UI_QUEUE") == Some("1") {
+          let router = gateway.proxy.provider_router
+          router.set_failover_queue("openclaw", ["Lunar", "Solar"])
+          router.set_auto_failover("openclaw", true)
         }
         @async.with_task_group(servers => {
           servers.spawn_bg(() => gateway.serve_routes(listener), no_wait=true)

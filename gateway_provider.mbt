@@ -90,7 +90,9 @@ fn ProxyService::activate_provider(
   session_key~ : String? = None,
 ) -> ProviderRouteTarget? {
   let selected = self.provider_router.select_providers(app_type, session_key~)
-  guard selected.error is None else { return None }
+  usage.selection = selected
+  usage.note_selection(self.provider_router, app_type)
+  guard selected.is_ok() else { return None }
   self.activate_first_available_provider(usage, app_type, selected.providers)
 }
 
@@ -160,7 +162,7 @@ fn ProxyService::activate_provider_target(
     self.provider_router.allow_provider_request(provider.provider_id, app_type)
   }
   guard allow.allowed else { return false }
-  usage.note_provider(provider, self.provider_router)
+  usage.note_provider(provider)
   usage.activate_provider_target(
     app_type,
     provider.provider_id,
@@ -322,28 +324,16 @@ async fn ProxyService::handle_models_for_app(
   app_type : String,
   fallback_model : String,
 ) -> Unit {
-  let catalog = match self.provider_router.current_provider_id(app_type) {
-    Some(id) =>
-      match self.provider_router.provider_by_id(app_type, id) {
-        Some(provider) =>
-          if provider.provider_type == Some("acp_text") ||
-            provider.provider_type == Some("acp") {
-            acp_text_provider_model_catalog(provider)
-          } else {
-            google_provider_model_catalog(provider, fallback_model)
-          }
-        None => None
-      }
+  let provider = self.provider_router.catalog_provider(app_type)
+  let catalog = match provider {
+    Some(p) if p.provider_type is Some("acp_text" | "acp") =>
+      acp_text_provider_model_catalog(p)
+    Some(p) => google_provider_model_catalog(p, fallback_model)
     None => None
   }
-  let model = match self.provider_router.current_provider_id(app_type) {
-    Some(provider_id) =>
-      match self.provider_router.provider_by_id(app_type, provider_id) {
-        Some(provider) => provider.binding_model(fallback_model)
-        None => fallback_model
-      }
-    None => fallback_model
-  }
+  let model = provider
+    .map(p => p.binding_model(fallback_model))
+    .unwrap_or(fallback_model)
   w.header().set("Content-Type", "application/json")
   w.write_header(@status.Ok)
   w.write(
@@ -367,7 +357,7 @@ async fn ProxyService::handle_claude_desktop_models(
   guard auth.validate_claude_desktop_gateway_auth(self, usage, r, w) else {
     return
   }
-  let provider = self.activate_provider(usage, "claude-desktop")
+  let provider = self.provider_router.catalog_provider("claude-desktop")
   w.header().set("Content-Type", "application/json")
   w.write_header(@status.Ok)
   w.write(claude_desktop_model_list_json(provider~).stringify())
@@ -390,9 +380,7 @@ async fn ProxyService::handle_gemini(
     usage.write_provider_selection_error(
       self,
       "gemini",
-      self.provider_router.select_providers("gemini").error.unwrap_or(
-        NoProviderCapacity,
-      ),
+      usage.selection.error.unwrap_or(NoProviderCapacity),
       w,
     )
     return
@@ -2812,22 +2800,6 @@ fn provider_endpoint_validation_result_json(raw_url : String) -> Json {
       "URL syntax is valid; no network probe was performed",
     ),
   })
-}
-
-///|
-fn ProxyService::selected_provider_chain(
-  self : ProxyService,
-  app_type : String,
-  active_provider_id~ : String? = None,
-) -> Array[ProviderRouteTarget] {
-  let selection = self.provider_router.provider_chain_after_activation(
-    app_type, active_provider_id,
-  )
-  if selection.is_ok() {
-    selection.providers
-  } else {
-    []
-  }
 }
 
 ///|

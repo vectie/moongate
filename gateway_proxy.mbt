@@ -7,23 +7,6 @@ fn moon_upstream_status_retryable(status_code : Int32) -> Bool {
 }
 
 ///|
-fn provider_selection_is_all_circuits_open(
-  selection : ProviderSelection,
-) -> Bool {
-  selection.error == Some(AllProvidersCircuitOpen)
-}
-
-///|
-fn ProxyService::all_provider_circuits_open(
-  self : ProxyService,
-  app_type : String,
-) -> Bool {
-  provider_selection_is_all_circuits_open(
-    self.provider_router.select_providers(app_type),
-  )
-}
-
-///|
 fn moon_reject_proxy_managed_placeholder_for_upstream(
   url : String,
   headers : Map[String, String],

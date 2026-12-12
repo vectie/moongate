@@ -6,7 +6,7 @@ If you are new to MoonGate, use this order:
 
 1. Open **Providers**, choose a preset, enter the provider's API key or use OAuth, choose a model, and **Save Provider**.
 2. Choose **Connect app** or open **Apps → List**. **Test Provider** is optional; it runs an inference and may use quota.
-3. Choose the provider and **Connect App**. MoonDesk and MoonClaw in one workspace share a choice. Expand the impact note to check service and workspace configuration. Disconnecting the workspace does not edit Codex.
+3. Choose the provider, read the first choice or queue order below it, then **Connect App**. MoonDesk and MoonClaw in one workspace share a choice. Expand the impact note to check service and workspace configuration. Disconnecting the workspace does not edit Codex.
 4. Check **Apps → Graph** for configuration and the separate manual-test result. For manual clients, copy the address from **Apps → Manual setup** into the client.
 5. Send a message from your app. **Overview → Inspect request** shows the relevant model round. **Requests** retains individual records and **Usage** shows totals.
 
@@ -81,14 +81,20 @@ MoonDesk, MoonClaw, Codex, and Claude Desktop support automatic binding. MoonDes
 
 The collapsed diagnostics area covers sign-ins, MCP connections, and app plugins. Ignore it unless an app or plugin specifically asks for MCP or an extension.
 
-**Backup & failure handling** is advanced and collapsed by default. It can try backup providers automatically and temporarily pause a provider that fails repeatedly. The default settings are appropriate unless automatic recovery is required.
+With automatic backup off and no policy, the selected provider gets the request.
+When **Queue order** appears, the first eligible queue entry gets it, even if
+you just selected a different provider. This can use a pay-per-use account
+before a subscription. **Edit order → Move to first** changes the shared
+priority immediately. Turn automatic backup off to use the binding alone
+when no policy is active. A routing policy can instead choose by session or
+load; the preview lists possible sources, not a promise of the next result.
 
 ### Apps → Graph
 
 Use Connection Graph after Providers and App Bindings. It shows one lane for every saved provider that can serve each supported app, with MoonDesk first. Each lane separates the evidence MoonGate has:
 
 - **Saved**, **Enabled**, and **Tested** describe the provider. Tested means completed model output for the matching configuration in this window. It is a last-check result, not a continuous availability guarantee.
-- **Selected** means that provider is the current MoonGate route for the request type. It does not mean an app is connected.
+- **Selected** identifies the configured provider. It does not prove an app is connected or that this provider gets the first attempt.
 - **Installed**, **Bound**, and **Verified** describe the app. Verified is shown only when MoonGate reads the expected local address back from the app configuration.
 - **Not wired** means at least one required step is missing. Manual apps remain unwired until they are configured outside MoonGate.
 
@@ -130,6 +136,16 @@ MoonDesk, MoonClaw, MoonBook and MoonTown share the OpenClaw provider scope. Cod
 Templates fill non-secret configuration fields. API keys stay separate and are stored locally. When editing a provider, MoonGate shows that a credential is stored but never returns the secret value to the UI.
 
 ### Requests
+
+Search by provider with **Related requests** to include the selected provider,
+previous attempts and the final destination, once per request. **Sent to**
+filters by the final recorded provider name only. **Show latest** applies the
+filters up to now. **Reread this page** keeps the original interval.
+
+**Not sent** means MoonGate stopped the request locally. It isn't an upstream
+failure. For an estimated spending limit, **Overview → View limits** opens the
+saved provider. Check the limit before making another request. **Read again**
+only fetches the original record; it never retries inference.
 
 One request is a model round, not a completed user task. **HTTP status** and
 **Model outcome** can disagree: a stream can fail after HTTP 200. **Tool call
@@ -213,7 +229,7 @@ AI framework routes are unchanged.
 | AI tools | Actions an AI model can call, such as reading a file or using a service. This is different from installed command-line apps. |
 | MCP | Model Context Protocol, a way for an AI app to connect to external capabilities such as files or services. It is optional unless an app asks for it. |
 | Backup provider | Another provider MoonGate may try when the active provider fails. |
-| Automatic backup / failover | Automatically moving a failed request to a backup provider. |
+| Automatic backup / failover | The queue sets first priority and eligible retries. A prior failed attempt is shown separately from starting directly on a queue entry. |
 | Pause a failing provider / circuit breaker | An advanced rule that temporarily stops sending requests to a repeatedly failing provider. |
 | Streaming | Receiving an AI answer piece by piece instead of waiting for the complete response. |
 | Tokens | Small pieces of text counted by AI providers for limits and billing. |

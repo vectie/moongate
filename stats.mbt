@@ -1006,6 +1006,7 @@ fn TrafficStats::usage_logs_json(
 priv struct RequestLogFilters {
   app_type : String?
   provider_name : String?
+  related_provider : String?
   model : String?
   status_code : Int32?
   start_date : Int32?
@@ -1016,12 +1017,21 @@ priv struct RequestLogFilters {
 fn RequestLogFilters::new(
   app_type~ : String? = None,
   provider_name~ : String? = None,
+  related_provider~ : String? = None,
   model~ : String? = None,
   status_code~ : Int32? = None,
   start_date~ : Int32? = None,
   end_date~ : Int32? = None,
 ) -> RequestLogFilters {
-  { app_type, provider_name, model, status_code, start_date, end_date, }
+  {
+    app_type,
+    provider_name,
+    related_provider,
+    model,
+    status_code,
+    start_date,
+    end_date,
+  }
 }
 
 ///|
@@ -1797,6 +1807,10 @@ fn request_log_matches_filters(
   if !request_log_matches_app(log, filters.app_type) {
     return false
   }
+  if filters.related_provider is Some(filter) &&
+    !log.relates_to_provider(filter) {
+    return false
+  }
   match filters.provider_name {
     Some(filter) =>
       if !request_log_provider_name_matches_moon_filter(log, filter) {
@@ -1827,6 +1841,25 @@ fn request_log_matches_filters(
 ///|
 fn request_log_text_contains(value : String, needle : String) -> Bool {
   needle.is_empty() || value.to_lower().contains(needle.to_lower())
+}
+
+///|
+fn RequestLog::relates_to_provider(self : RequestLog, needle : String) -> Bool {
+  fn matches(value : Json, key : String) {
+    json_string_field(value, key) is Some(name) &&
+    request_log_text_contains(name, needle)
+  }
+  if request_log_text_contains(request_log_provider_name(self), needle) ||
+    request_log_text_contains(self.provider_id, needle) {
+    return true
+  }
+  guard self.route is Some(route) else { return false }
+  matches(route, "selectedProvider") ||
+  matches(route, "selectedName") ||
+  (
+    route is { "attempts": Array(items), .. } &&
+    items.any(a => matches(a, "providerId") || matches(a, "providerName"))
+  )
 }
 
 ///|

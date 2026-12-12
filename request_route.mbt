@@ -5,10 +5,7 @@ async fn ProxyService::request_candidates(
   app : String,
   w : @httpx.ResponseWriter,
 ) -> Array[ProviderRouteTarget]? {
-  let selection = self.provider_router.provider_chain_after_activation(
-    app,
-    usage.current_provider_id(),
-  )
+  let selection = usage.selection
   if selection.error is Some(reason) {
     usage.write_provider_selection_error(self, app, reason, w)
     return None
@@ -118,10 +115,31 @@ fn ProviderRouteTarget::billing_source(self : ProviderRouteTarget) -> String {
 }
 
 ///|
+fn UsageRequest::note_selection(
+  self : UsageRequest,
+  router : ProviderRouter,
+  scope : String,
+) -> Unit {
+  let trace = self.context.trace
+  let id = router.current_provider_id(scope)
+  let selected = id.bind(id => router.provider_by_id(scope, id))
+  trace["selectedProvider"] = optional_string_json(id)
+  trace["selectedName"] = optional_string_json(
+    selected.map(p => p.provider_name),
+  )
+  trace["selectedRevision"] = optional_string_json(
+    selected.bind(p => p.revision),
+  )
+  trace["reason"] = Json(self.selection.branch)
+  if !trace.contains("workload") {
+    trace["workload"] = "unknown"
+  }
+}
+
+///|
 fn UsageRequest::note_provider(
   self : UsageRequest,
   provider : ProviderRouteTarget,
-  router : ProviderRouter,
 ) -> Unit {
   let trace = self.context.trace
   trace["revision"] = optional_string_json(provider.revision)
@@ -133,26 +151,10 @@ fn UsageRequest::note_provider(
       None => None
     },
   )
-  if !trace.contains("selectedProvider") {
-    let id = router.current_provider_id(provider.app_type)
-    trace["selectedProvider"] = optional_string_json(id)
-    trace["selectedRevision"] = optional_string_json(
-      id
-      .bind(id => router.provider_by_id(provider.app_type, id))
-      .bind(p => p.revision),
-    )
+  if trace.contains("attempts") {
+    trace["initialReason"] = Json(self.selection.branch)
+    trace["reason"] = "failover"
   }
-  trace["reason"] = Json(
-    if trace.contains("attempts") {
-      "failover"
-    } else if router.active_routing_policies.contains(provider.app_type) {
-      "policy"
-    } else if router.auto_failover_enabled_for_app(provider.app_type) {
-      "queue"
-    } else {
-      "selected"
-    },
-  )
 }
 
 ///|
@@ -184,6 +186,7 @@ fn UsageRequest::note_attempt(
   }
   attempts.push({
     "providerId": provider_id,
+    "providerName": optional_string_json(self.context.provider_name),
     "status": code,
     "revision": trace.get("revision").unwrap_or(Json::null()),
     "billing": trace.get("billing").unwrap_or(Json::null()),

@@ -77,6 +77,53 @@ function bindingProviderOptions(row) {
     .join("");
 }
 
+// Both saved connections and unsaved choices use the gateway's read-only preview.
+function routePreview(next, scope, compact = false) {
+  if (!next) return "";
+  const label = s => escapeHtml(uiLabel(s));
+  const source = p => content(p.name) + (p.model && !compact ? " · " + content(p.model) : "") +
+    " (" + escapeHtml(billingLabel(p.billing)) + ")";
+  const lines = [];
+  if (next.policy) {
+    lines.push(label("Routing policy active") + (next.candidates?.length ? ": " + next.candidates.map(source).join(", ") : ""));
+  }
+  if (next.queue) {
+    const link = compact ? "" : ` <button type="button" class="button-secondary" data-queue-scope="${escapeHtml(scope)}">${label("Edit order")}</button>`;
+    const queue = [next.first, ...(next.backups || [])].filter(Boolean);
+    lines.push(label(next.policy ? "Baseline queue" : "Queue order") + ": " +
+      (queue.length ? queue.map(source).join(" → ") : label(localRouteErrors.get(next.error) || "No eligible provider")) + link);
+  } else if (next.error && !next.policy) {
+    lines.push(label(localRouteErrors.get(next.error) || "No eligible provider"));
+  } else if (!next.policy && next.first) {
+    lines.push(compact ? escapeHtml(billingLabel(next.first.billing)) : label("First choice") + ": " + source(next.first));
+  }
+  if (next.over && next.limitMode !== "stop") lines.push(label(next.limitMode === "warn" ? "Limit reached: warning only" : "Limit reached: policy routes only"));
+  return lines.join("<br>");
+}
+
+async function previewBinding(select, row) {
+  const appType = row.app.id;
+  const providerId = select.value;
+  const cell = select.nextElementSibling;
+  const apply = document.querySelector(`[data-binding-action="bind"][data-app="${appType}"]`);
+  const stage = document.querySelector(`[data-binding-action="stage"][data-app="${appType}"]`);
+  const unchanged = row.binding.bound === true && providerId === row.binding.currentProviderId;
+  const lock = disabled => {
+    for (const button of [apply, stage]) if (button) button.disabled = disabled;
+  };
+  lock(true);
+  if (!cell || !providerId) return;
+  let next = row.binding.next;
+  if (providerId !== row.binding.currentProviderId) {
+    cell.textContent = uiLabel("Loading…");
+    const result = await safeGetJson(endpoint(endpoints.appBinding, {appType, previewProviderId:providerId}));
+    if (!select.isConnected || select.value !== providerId) return;
+    next = result.ok ? result.data : null;
+  }
+  cell.innerHTML = routePreview(next, row.app.providerAppType || appType) || escapeHtml(uiLabel("Refresh to check routing"));
+  lock(unchanged || !next || bindingBusy.has(appType));
+}
+
 function bindingProviderCell(row) {
   const binding = row.binding;
   if (!binding.installed && row.app.detectionSupported !== false) return "";
@@ -86,7 +133,7 @@ function bindingProviderCell(row) {
   if (!options) {
     return "";
   }
-  return `<select data-binding-provider="${escapeHtml(row.app.id)}" aria-label="Provider for ${escapeHtml(row.app.label)}">${options}</select>`;
+  return `<select data-binding-provider="${escapeHtml(row.app.id)}" aria-label="Provider for ${escapeHtml(row.app.label)}">${options}</select><small class="binding-preview" aria-live="polite"></small>`;
 }
 
 function bindingActions(row) {
@@ -209,6 +256,7 @@ function connectionGraphLane(row, provider) {
       <span class="connection-node-label">MoonGate route</span>
       <strong>${escapeHtml(route.label)}</strong>
       <code>${escapeHtml(route.path)}</code>
+      ${bound ? `<small>${routePreview(binding.next, providerAppType, true)}</small>` : ""}
       <div class="connection-node-checks">
         ${binding.bindingMode === "manual" ? connectionGraphCheck("Manual setup", "warn") :
           connectionGraphCheck(selected ? "Selected" : "Not selected", selected ? "good" : "warn")}
@@ -363,8 +411,7 @@ function renderBindingRows(rows) {
     const previous = preferredBindingProvider?.scope === (row?.app.providerAppType || row?.app.id)
       ? preferredBindingProvider.id : selections.get(select.dataset.bindingProvider);
     if (previous && Array.from(select.options).some(option => option.value === previous)) select.value = previous;
-    const apply = document.querySelector(`[data-binding-action="bind"][data-app="${select.dataset.bindingProvider}"]`);
-    if (apply) apply.disabled = !select.value || (row.binding.bound === true && select.value === row.binding.currentProviderId);
+    if (row) previewBinding(select, row).catch(showError);
   }
   preferredBindingProvider = null;
   for (const app of bindingBusy) document.querySelectorAll(`[data-binding-row="${app}"] button`).forEach(button => { button.disabled = true; });
@@ -526,7 +573,9 @@ function bindingPlanIdentity(row, providerId) {
     bound: row.binding.bound === true, mode: row.binding.bindingMode,
     state: row.binding.bindingState, current: row.binding.currentProviderId || "",
     provider: providerId, endpoint: p.baseUrl || "", format: p.apiFormat || "",
-    models: p.modelMapping || {}, enabled: p.enabled !== false});
+    models: p.modelMapping || {}, enabled: p.enabled !== false, revision:p.routeRevision,
+    billing:p.settingsConfig?.billingSource, daily:p.settingsConfig?.limitDailyUsd, monthly:p.settingsConfig?.limitMonthlyUsd,
+    enforcement:p.settingsConfig?.limitMode, next:row.binding.next});
 }
 function stageBindingChange(appType) {
   if (bindingPlanBusy) throw new Error("Wait for the binding plan to finish");

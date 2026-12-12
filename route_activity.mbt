@@ -12,6 +12,15 @@ priv struct RouteIncident {
 ///|
 fn RequestLog::activity_json(self : RequestLog) -> Json {
   {
+    "selectionError": optional_string_json(
+      self.route.bind(r => json_string_field(r, "selectionError")),
+    ),
+    "selectedName": optional_string_json(
+      self.route.bind(r => json_string_field(r, "selectedName")),
+    ),
+    "sentModel": optional_string_json(
+      self.route.bind(r => json_string_field(r, "sentModel")),
+    ),
     "requestId": self.request_id,
     "providerId": self.provider_id,
     "providerName": request_log_provider_name(self),
@@ -72,38 +81,98 @@ fn route_scenario(
 }
 
 ///|
+fn ProviderRouter::catalog_provider(
+  self : ProviderRouter,
+  app : String,
+) -> ProviderRouteTarget? {
+  let id = self.current_provider_id(app)
+  let configured = id.bind(id => self.provider_by_id(app, id))
+  if self.active_routing_policies.contains(app) ||
+    !self.auto_failover_enabled_for_app(app) {
+    return configured
+  }
+  let baseline = self.baseline(app, id, @async.now().to_int())
+  for p in baseline.providers {
+    if id is Some(prior) && !self.allows_fallback(app, prior, p) {
+      continue
+    }
+    return Some(p)
+  }
+  configured
+}
+
+///|
+fn ProviderRouteTarget::preview_json(self : ProviderRouteTarget) -> Json {
+  {
+    "id": self.provider_id,
+    "name": self.provider_name,
+    "billing": self.billing_source(),
+    "model": self.binding_model(""),
+  }
+}
+
+///|
+// The queue may own the first attempt. A policy is conditional on session,
+// load and canary assignment: never run the live scheduler for a preview.
 fn ProviderRouter::next_route(
   self : ProviderRouter,
   scope : String,
   id : String,
 ) -> Json {
-  // Describe configuration, never advance the scheduler or acquire permits.
-  guard self.provider_by_id(scope, id) is Some(primary) else {
+  guard self.provider_by_id(scope, id) is Some(selected) else {
     return Json::null()
   }
-  let backup : Array[Json] = []
-  if self.auto_failover_enabled_for_app(scope) &&
-    self.max_attempts_for_app(scope) > 1 {
-    for other in self.ordered_failover_queue(scope) {
-      guard other != id &&
-        self.provider_by_id(scope, other) is Some(candidate) &&
+  let selection = self.baseline(scope, Some(id), @async.now().to_int())
+  let policy = self.active_routing_policies.get(scope)
+  let mut prior = id
+  let mut first = Json::null()
+  let backups : Array[Json] = []
+  let mut remaining = self.max_attempts_for_app(scope)
+  for candidate in selection.providers {
+    if remaining == 0 {
+      break
+    }
+    if prior != candidate.provider_id &&
+      !self.allows_fallback(scope, prior, candidate) {
+      continue
+    }
+    if first == Json::null() {
+      first = candidate.preview_json()
+    } else {
+      backups.push(candidate.preview_json())
+    }
+    remaining -= 1
+    prior = candidate.provider_id
+  }
+  let conditional : Array[Json] = []
+  if policy is Some(_) {
+    for other in self.routing_pool_ids(scope) {
+      if self.provider_by_id(scope, other) is Some(candidate) &&
         candidate.enabled &&
-        self.allows_fallback(scope, id, candidate) else {
-        continue
+        self.allows_fallback(scope, id, candidate) &&
+        !self.budget_blocks(candidate, policy=true) {
+        conditional.push(candidate.preview_json())
       }
-      backup.push({
-        "name": candidate.provider_name,
-        "billing": candidate.billing_source(),
-        "blocked": self.budget_blocks(candidate),
-      })
     }
   }
   {
-    "policy": self.active_routing_policies.contains(scope),
-    "billing": primary.billing_source(),
-    "backups": Json::array(backup),
-    "limitMode": primary.limit_mode(),
-    "over": self.over_budget(primary),
+    "policy": policy is Some(_),
+    "candidates": Json::array(conditional),
+    "queue": selection.branch == "queue",
+    "first": first,
+    "error": if first == Json::null() {
+      Json(
+        provider_selection_error_code(
+          selection.error.unwrap_or(NoProviderCapacity),
+        ),
+      )
+    } else {
+      Json::null()
+    },
+    "billing": selected.billing_source(),
+    "backups": Json::array(backups),
+    "limitMode": selected.limit_mode(),
+    "over": self.over_budget(selected),
   }
 }
 
@@ -160,6 +229,12 @@ fn TrafficStats::route_activity(
     if latest == Json::null() {
       latest = log.activity_json()
     }
+    // A local refusal is a request result, never a provider incident or a
+    // capability observation. Current availability comes from the preview.
+    if route is { "selectionError": String(_), .. } &&
+      log.provider_id == "unknown" {
+      continue
+    }
     let success = request_log_is_success(log)
     if success && last_success == Json::null() {
       last_success = log.activity_json()
@@ -169,7 +244,7 @@ fn TrafficStats::route_activity(
       guard attempt is Object(obj) &&
         json_string_from_map(obj, "providerId") is Some(id) &&
         id != log.provider_id &&
-        (provider == "" || id == provider) else {
+        (provider == "" || id == provider || selected == Some(provider)) else {
         continue
       }
       let prior = json_string_from_map(obj, "revision")
