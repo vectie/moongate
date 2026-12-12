@@ -39,7 +39,7 @@ Never initialize a connected count from the number of supported frameworks.
 Make page-specific reads explicitly when opening a diagnostic section directly.
 
 Use the two-window queue fixture below. Also verify mobile branch direction,
-not just overflow: two vertical arrows between providers suggest a false chain.
+beyond overflow: two vertical arrows between providers suggest a false chain.
 Regenerate `lepusa.rabbita.json` after changing page IDs or shell assets.
 
 ## Provider maintenance must not select a different account — 2026-12-12
@@ -904,7 +904,7 @@ ran Python, and visibly completed with exit 0/stdout `Hello, World!`. ACP tool
 rounds remain noticeably slow. Don't equate successful completion with good
 latency. The native window must quit/reopen to load the replaced resources.
 
-## 2026-11-25: measured ACP latency, not just UI refresh
+## 2026-11-25: measured ACP latency alongside UI refresh
 
 Read-only audit of the existing cluster journals, without another model call:
 fresh Python command `791ee989e99cc99a` took 89,470 ms from its command record
