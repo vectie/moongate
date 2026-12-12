@@ -78,6 +78,11 @@ fn moongate_rabbita_provider_editor_panel() -> @html.Html {
           "Save to discover more models.",
         ),
       ]),
+      moongate_rabbita_select_label("Billing source", "provider-billing", [
+        ("unknown", "Unknown"),
+        ("plan", "Subscription or plan"),
+        ("metered", "Pay per use"),
+      ]),
       @html.details(class="advanced-disclosure provider-advanced span-2", [
         @html.summary("Advanced provider options"),
         @html.div(class="provider-advanced-fields", [
@@ -112,11 +117,6 @@ fn moongate_rabbita_provider_editor_panel() -> @html.Html {
           moongate_rabbita_input_label(
             "Opus model override", "provider-opus-model", "", false,
           ),
-          moongate_rabbita_select_label("Billing source", "provider-billing", [
-            ("unknown", "Unknown"),
-            ("plan", "Subscription or plan"),
-            ("metered", "Pay per use"),
-          ]),
           moongate_rabbita_select_label(
             "At estimated limit",
             "provider-limit-mode",
@@ -591,6 +591,55 @@ fn moongate_rabbita_request_log_panel() -> @html.Html {
         attrs=@html.Attrs::build().data_set("goto", "transcripts"),
         "Open transcript",
       ),
+      @html.button(id="request-latest", type_="button", "Show latest"),
+    ]),
+    @html.div(id="request-extra", hidden=true, [
+      @html.form(id="request-filters", class="request-filters", [
+        @html.label([
+          @html.span("App"),
+          @html.select(id="request-app", moongate_rabbita_empty()),
+        ]),
+        @html.label([
+          @html.span("Time range"),
+          @html.select(id="request-range", [
+            @html.option(value="86400", "24 hours"),
+            @html.option(value="604800", selected=true, "7 days"),
+            @html.option(value="2592000", "30 days"),
+            @html.option(value="all", "All retained history"),
+          ]),
+        ]),
+        @html.label([
+          @html.span("Provider"),
+          @html.input(id="request-provider", placeholder="Any provider"),
+        ]),
+        @html.div(class="request-extra", [
+          @html.label([
+            @html.span("Match provider"),
+            @html.select(id="request-match", [
+              @html.option(value="related", "Related requests"),
+              @html.option(value="id", "Exact provider ID"),
+              @html.option(value="actual", "Sent to"),
+            ]),
+          ]),
+          @html.label([
+            @html.span("Model contains"),
+            @html.input(id="request-model", placeholder="Any model"),
+          ]),
+          @html.label([
+            @html.span("HTTP status"),
+            @html.input(id="request-status", placeholder="Any status, e.g. 200"),
+          ]),
+        ]),
+        @html.div(class="filter-row", [
+          @html.button(id="request-apply", type_="submit", "Apply filters"),
+          @html.button(
+            id="request-reset",
+            class="button-secondary",
+            type_="button",
+            "Reset filters",
+          ),
+        ]),
+      ]),
       @html.button(
         id="request-export-page",
         class="button-secondary",
@@ -598,52 +647,6 @@ fn moongate_rabbita_request_log_panel() -> @html.Html {
         disabled=true,
         "Export displayed page CSV",
       ),
-    ]),
-    @html.form(id="request-filters", class="request-filters", [
-      @html.label([
-        @html.span("App"),
-        @html.select(id="request-app", moongate_rabbita_empty()),
-      ]),
-      @html.label([
-        @html.span("Time range"),
-        @html.select(id="request-range", [
-          @html.option(value="86400", "24 hours"),
-          @html.option(value="604800", selected=true, "7 days"),
-          @html.option(value="2592000", "30 days"),
-          @html.option(value="all", "All retained history"),
-        ]),
-      ]),
-      @html.label([
-        @html.span("Provider"),
-        @html.input(id="request-provider", placeholder="Any provider"),
-      ]),
-      @html.div(id="request-extra", class="request-extra", hidden=true, [
-        @html.label([
-          @html.span("Match provider"),
-          @html.select(id="request-match", [
-            @html.option(value="related", "Related requests"),
-            @html.option(value="id", "Exact provider ID"),
-            @html.option(value="actual", "Sent to"),
-          ]),
-        ]),
-        @html.label([
-          @html.span("Model contains"),
-          @html.input(id="request-model", placeholder="Any model"),
-        ]),
-        @html.label([
-          @html.span("HTTP status"),
-          @html.input(id="request-status", placeholder="Any status, e.g. 200"),
-        ]),
-      ]),
-      @html.div(class="filter-row", [
-        @html.button(id="request-apply", type_="submit", "Show latest"),
-        @html.button(
-          id="request-reset",
-          class="button-secondary",
-          type_="button",
-          "Reset filters",
-        ),
-      ]),
     ]),
     @html.p(id="request-query-summary", hidden=true, ""),
     @html.p(

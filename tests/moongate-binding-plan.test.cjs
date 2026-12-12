@@ -87,6 +87,92 @@ test('graph separates a candidate, a saved default, priority and actual delivery
  assert.doesNotMatch(paint(),/route-line solid|Default provider/);
 });
 
+test('only an explicit promotion sends the preview; a queue readback mismatch is not success',async()=>{
+ const h=harness();
+ const preview={queueOrder:['old','new'],priority:{first:{id:'new'}}};
+ let mode;
+ const select={sameDefault:false,preview,nextElementSibling:{querySelector:()=>mode && {value:mode}}};
+ h.context.document.querySelector=()=>select;
+ h.context.invalidateSharedReads=()=>{};
+ const verified=[];
+ h.context.showToast=message=>verified.push(message);
+ const apply=()=>h.run("bindApp('a')");
+ await assert.rejects(apply(),/Choose what changes/);
+ assert.equal(h.calls.length,0);
+ mode='default';
+ await apply();
+ assert.deepEqual({...h.calls[0]},{appType:'a',providerId:'new'});
+ mode='promote';
+ select.sameDefault=true;
+ await assert.rejects(apply(),/Could not verify/);
+ assert.equal(verified.length,1);
+ assert.deepEqual({...h.calls[1]},{appType:'a',providerId:'new',promote:true,priorityOnly:true,preview});
+ h.rows[0].binding.queueHead='new';
+ await apply();
+ assert.equal(verified.length,2);
+});
+
+function healthHarness() {
+ const h=harness();
+ h.run(fs.readFileSync(path.join(process.env.MOONGATE_TEST_ROOT || path.resolve(__dirname,'..'),'public/assets/moongate-connections.js'),'utf8'));
+ h.run('const readinessState={healthOk:true,proxyRunning:true}; const savedProviderTestResult=()=>({networkRequestPerformed:true,success:true})');
+ const row=h.rows[0];
+ row.binding.currentProviderId='new';
+ const latest={createdAt:99990,providerId:'new',selectedProvider:'new',requestId:'r',success:true,statusCode:200};
+ row.activity={latest};
+ return {h,row,latest,health:()=>h.run('appHealth(rows[0],undefined,100000)')};
+}
+
+test('working needs a recent successful receipt, not a manual test, old route or shared scope',()=>{
+ const {row,latest,health}=healthHarness();
+ assert.equal(health().label,'Working');
+ latest.createdAt=13600;
+ assert.equal(health().label,'Setup verified');
+ latest.createdAt=99990;
+ latest.selectedProvider='old';
+ assert.equal(health().label,'Setup verified');
+ latest.selectedProvider='new';
+ row.app.providerAppType='openclaw';
+ assert.equal(health().label,'Setup verified');
+ latest.success=false;
+ latest.outcome='missing_terminal';
+ assert.equal(health().label,'Shared request failed');
+ delete row.activity;
+ assert.equal(health().label,'Setup verified');
+ row.activity={failed:true};
+ assert.equal(health().label,'Cannot verify');
+});
+
+test('a paused default can still route through another account; a local refusal is not delivery',()=>{
+ const {h,row,latest,health}=healthHarness();
+ row.providers[0].enabled=false;
+ row.binding.next={queue:true,first:{id:'other',billing:'metered'}};
+ assert.equal(health().label,'Default paused; backup active');
+ row.binding.next={queue:true,error:'moongate_provider_paused'};
+ assert.equal(health().section,'paused');
+ Object.assign(latest,{success:false,statusCode:503,providerId:'unknown',selectionError:'moongate_provider_paused'});
+ assert.equal(h.run('connectionFacts(rows[0]).sent'),null);
+ row.providers[0].enabled=true;
+ row.binding.next={first:{id:'new'}};
+ assert.equal(health().label,'Setup verified');
+ row.binding.next.error='moongate_provider_quota_exhausted';
+ assert.equal(health().label,'Route blocked');
+ h.run('readinessState.proxyRunning=false');
+ assert.equal(health().label,'Setup verified');
+});
+
+test('triage puts errors before healthy routes with one action for both Moon apps',()=>{
+ const {h,row}=healthHarness();
+ row.app.label='MoonDesk';
+ row.binding.bindingTarget='moon-workspace';
+ const claw=structuredClone(row);
+ claw.app={id:'moonclaw',label:'MoonClaw'};
+ h.rows.splice(1,0,claw);
+ h.rows[2].binding.bindingState='stale';
+ const html=h.run('connectionSections(rows,({names}) => names,new Set())');
+ assert.match(html,/Needs attention.*b.*Connected apps.*MoonDesk \+ MoonClaw/);
+});
+
 test('paused, missing choice and stale files lead to different app actions',()=>{
  const h=harness();
  h.run(fs.readFileSync(path.join(process.env.MOONGATE_TEST_ROOT || path.resolve(__dirname,'..'),'public/assets/moongate-connections.js'),'utf8'));

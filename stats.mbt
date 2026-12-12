@@ -1375,6 +1375,8 @@ priv struct UsageSummaryByAppRow {
 priv struct ProviderStatsAccumulator {
   provider_id : String
   provider_name : String
+  mut plan_count : Int32
+  mut metered_count : Int32
   mut request_count : Int32
   mut estimated_count : Int32
   mut success_count : Int32
@@ -1506,6 +1508,8 @@ fn UsageSummaryAccumulator::to_json(self : UsageSummaryAccumulator) -> Json {
 ///|
 fn ProviderStatsAccumulator::new(log : RequestLog) -> ProviderStatsAccumulator {
   {
+    plan_count: 0,
+    metered_count: 0,
     provider_id: log.provider_id,
     provider_name: request_log_provider_name(log),
     request_count: 0,
@@ -1522,6 +1526,8 @@ fn ProviderStatsAccumulator::new_rollup(
   rollup : UsageDailyRollup,
 ) -> ProviderStatsAccumulator {
   {
+    plan_count: 0,
+    metered_count: 0,
     provider_id: rollup.provider_id,
     provider_name: usage_daily_rollup_provider_name(rollup),
     request_count: 0,
@@ -1539,6 +1545,14 @@ fn ProviderStatsAccumulator::add(
   log : RequestLog,
 ) -> Unit {
   self.request_count += 1
+  // Only classify the recorded destination, never today's account settings.
+  match log.route {
+    Some({ "billing": "plan", .. }) if log.provider_id != "unknown" =>
+      self.plan_count += 1
+    Some({ "billing": "metered", .. }) if log.provider_id != "unknown" =>
+      self.metered_count += 1
+    _ => ()
+  }
   if log.has_estimate() {
     self.estimated_count += 1
   }
@@ -1587,7 +1601,7 @@ fn ProviderStatsAccumulator::avg_latency_ms(
 
 ///|
 fn ProviderStatsAccumulator::to_json(self : ProviderStatsAccumulator) -> Json {
-  Json({
+  let result : Json = Json({
     "providerId": Json::string(self.provider_id),
     "providerName": Json::string(self.provider_name),
     "estimatedRequests": Json(self.estimated_count),
@@ -1597,6 +1611,14 @@ fn ProviderStatsAccumulator::to_json(self : ProviderStatsAccumulator) -> Json {
     "successRate": Json::number(self.success_rate()),
     "avgLatencyMs": Json::number(self.avg_latency_ms().to_double()),
   })
+  if result is Object(fields) && self.plan_count + self.metered_count > 0 {
+    fields["billingRequests"] = {
+      "plan": self.plan_count,
+      "metered": self.metered_count,
+      "unknown": self.request_count - self.plan_count - self.metered_count,
+    }
+  }
+  result
 }
 
 ///|

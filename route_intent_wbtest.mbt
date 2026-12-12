@@ -144,11 +144,36 @@ async test "preview, actual wire, local block and recovery agree on one route" {
     )
     assert_true(
       fixture.activity()
-      is { "latest": { "providerId": "a", "reason": "queue", .. }, .. },
+      is {
+        "latest": {
+          "selectedProvider": "b",
+          "providerId": "a",
+          "reason": "queue",
+          ..
+        },
+        ..
+      },
     )
     router.set_auto_failover(app, false)
     assert_eq(fixture.send(), 200)
     assert_eq(wire, ["a:first", "b:second"])
+    assert_true(
+      fixture.gate.usage.stats.provider_stats_json()
+      is Array(
+        [
+          {
+            "providerId": "a",
+            "billingRequests": { "metered": 1, "plan": 0, "unknown": 0, .. },
+            ..
+          },
+          {
+            "providerId": "b",
+            "billingRequests": { "metered": 0, "plan": 1, "unknown": 0, .. },
+            ..
+          },
+        ],
+      ),
+    )
     let saved = router.provider_by_id(app, "b").unwrap()
     router.upsert_provider({
       ..saved,
@@ -681,10 +706,30 @@ async test "explicit queue priority survives store reload without rewriting the 
     router.set_current_provider("openclaw", "lunar")
     router.set_failover_queue("openclaw", ["lunar", "solar"])
     router.set_auto_failover("openclaw", true)
+    let preview = router.change_preview("openclaw", "solar")
+    assert_true(
+      preview
+      is {
+        "first": { "id": "lunar", .. },
+        "priority": { "first": { "id": "solar", .. }, .. },
+        ..
+      },
+    )
+    assert_eq(router.ordered_failover_queue("openclaw"), ["lunar", "solar"])
+    assert_true(
+      router.can_promote("openclaw", "solar", Some({ "preview": preview })),
+    )
+    router.set_failover_queue(
+      "openclaw",
+      router.prioritized("openclaw", "solar"),
+    )
+    assert_false(
+      router.can_promote("openclaw", "solar", Some({ "preview": preview })),
+    )
     assert_true(
       router.update_providers_sort_order("openclaw", [
-        { id: "solar", sort_index: 0, },
-        { id: "lunar", sort_index: 1, },
+        { id: "solar", sort_index: 1, },
+        { id: "lunar", sort_index: 0, },
       ]),
     )
     proxy.save_provider_store(path~)
@@ -705,5 +750,23 @@ async test "explicit queue priority survives store reload without rewriting the 
       loaded.select_providers("openclaw").providers[0].provider_id,
       "lunar",
     )
+    let legacy = proxy.moon_export_providers_json()
+    guard legacy is { "openclaw": Object(providers), .. } else {
+      fail("missing scope")
+    }
+    for _, row in providers {
+      if row is Object(fields) {
+        fields.remove("queueIndex")
+      }
+    }
+    assert_true(restored.moon_apply_import_providers(legacy) is Ok(_))
+    assert_eq(loaded.ordered_failover_queue("openclaw"), ["lunar", "solar"])
+    assert_true(
+      loaded.update_providers_sort_order("openclaw", [
+        { id: "solar", sort_index: 0, },
+        { id: "lunar", sort_index: 1, },
+      ]),
+    )
+    assert_eq(loaded.ordered_failover_queue("openclaw"), ["lunar", "solar"])
   })
 }

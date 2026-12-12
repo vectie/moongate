@@ -52,22 +52,71 @@ function connectionFacts(row) {
   return {scope, state, selected, next, first, different, sent};
 }
 
-function connectionGroups(rows) {
-  return bindingGroups(rows).map(group => {
-    const row = group.find(item => item.binding.installed && !item.warning) || group[0];
-    const mixed = group.some(item => item.warning !== row.warning ||
-      item.binding.bindingState !== row.binding.bindingState || item.binding.installed !== row.binding.installed);
-    return {row, group, mixed, names:group.map(item => item.app.label).join(" + "),
-      absent:group.every(item => !item.warning && !item.binding.installed && item.app.detectionSupported !== false)};
-  });
+// Only a recent real request for this configuration can establish delivery.
+// The Moon workspace sends a shared scope, not a client identity.
+function appHealth(row, facts = connectionFacts(row), now = Date.now() / 1000) {
+  const {state, selected, scope, next, sent, different} = facts;
+  const {binding, activity} = row;
+  const status = (label, section, tone = "") => ({label, section, tone});
+  const attention = (label, tone = "bad") => status(label, "attention", tone);
+  if (row.warning) return attention("Cannot verify");
+  if (!binding.installed && row.app.detectionSupported !== false) return status("Not detected", "other");
+  if (binding.bindingMode === "manual") return status("Manual setup", "manual");
+  if (binding.workspaceInitialized === false) return attention("Initialize workspace", "warn");
+  if (binding.selectionRequired) return attention("Choose a default provider");
+  if (binding.bindingState === "stale" || (binding.bound && !selected)) return attention("Needs repair");
+  if (!selected) return status("Not connected", "setup");
+  if (!state.enabled) {
+    if (different) return attention("Default paused; backup active", "warn");
+    if (state.running && next?.policy) return attention("Default paused; check policy", "warn");
+    return status("Provider paused", "paused", "warn");
+  }
+  const wired = status("Setup verified", "wired");
+  if (!state.running) return wired;
+  if (next?.error && !next.policy) return attention("Route blocked");
+  if (activity?.failed) return attention("Cannot verify");
+  const latest = activity?.latest;
+  const current = item => item?.selectedProvider === selected.id &&
+    item.createdAt <= now && now - item.createdAt < 86400;
+  const shared = scope === "openclaw";
+  if (current(latest) && !latest.selectionError && latest.success === false && latest.outcome !== "cancelled") {
+    return attention(shared ? "Shared request failed" : "Request failed");
+  }
+  if (activity?.incidents?.some(issue => current(issue.latest))) {
+    return attention(shared ? "Shared route needs review" : "Unresolved failure", "warn");
+  }
+  if (different || (current(sent) && sent.success && activity.degraded?.some(d => d.requestId === sent.requestId))) {
+    return attention(different ? "Different first choice" : "Backup used", "warn");
+  }
+  if (next?.over) return attention("Limit reached", "warn");
+  return !shared && current(sent) && sent.providerId === selected.id && sent.success === true
+    ? status("Working", "wired", "good") : wired;
 }
 
 function connectionSections(rows, render, expanded) {
-  const groups = connectionGroups(rows);
-  const unavailable = groups.filter(item => item.absent);
-  return groups.filter(item => !item.absent).map(render).join("") + (!unavailable.length ? "" :
-    `<details class="other-apps" ${expanded ? "open" : ""}><summary>${escapeHtml(uiLabel("Other supported apps"))}</summary>
-      ${unavailable.map(render).join("")}</details>`);
+  const sections = new Map([
+    ["attention", "Needs attention"], ["wired", "Connected apps"], ["paused", "Paused"],
+    ["setup", "Not connected"], ["manual", "Manual setup"], ["other", "Other supported apps"]
+  ]);
+  const buckets = new Map();
+  for (const group of bindingGroups(rows)) {
+    const row = group.find(item => item.binding.installed && !item.warning) || group[0];
+    const states = group.map(item => appHealth(item));
+    const key = [...sections.keys()].find(k => states.some(state => state.section === k));
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push({row, group, states, names:group.map(item => item.app.label).join(" + "), absent:key === "other"});
+  }
+  return [...sections].map(([key, title]) => {
+    if (!buckets.has(key)) return "";
+    const body = buckets.get(key).map(render).join("");
+    const heading = escapeHtml(uiLabel(title));
+    if (key === "other" || key === "manual") return `<details class="other-apps" data-group="${key}" ${expanded.has(key) ? "open" : ""}><summary>${heading}</summary>${body}</details>`;
+    return `<h2 class="health-heading">${heading}</h2>${body}`;
+  }).join("");
+}
+
+function expandedGroups(target) {
+  return new Set(Array.from(target.querySelectorAll(".other-apps[open]"), el => el.dataset.group));
 }
 
 function providerCaption(provider) {
@@ -79,7 +128,8 @@ function providerCaption(provider) {
 
 function priorityNotice(facts) {
   if (!facts.different) return "";
-  const {first, selected} = facts;
+  const {first, selected, state} = facts;
+  if (!state.enabled) return "";
   const plan = (selected.billingSource || selected.settingsConfig?.billingSource) === "plan";
   return `<p class="priority-notice">${escapeHtml(uiLabel(plan && first.billing === "metered"
     ? "A pay-per-use account goes before your plan." : "Queue priority overrides the default."))}</p>`;

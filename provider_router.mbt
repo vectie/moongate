@@ -503,6 +503,7 @@ fn ProviderRouteTarget::to_json(self : ProviderRouteTarget) -> Json {
 fn ProviderRouteTarget::to_moon_provider_json(
   self : ProviderRouteTarget,
   in_failover_queue : Bool,
+  queue_index~ : Int32? = None,
   sort_index~ : Int32? = None,
   is_current~ : Bool = false,
   health_status~ : String = "unknown",
@@ -555,6 +556,9 @@ fn ProviderRouteTarget::to_moon_provider_json(
   }
   if sort_index is Some(sort_index) {
     obj["sortIndex"] = Json::number(sort_index.to_double())
+  }
+  if queue_index is Some(index) {
+    obj["queueIndex"] = Json(index)
   }
   if self.claude_desktop_mode is Some(_) ||
     !self.claude_desktop_model_routes.is_empty() {
@@ -985,7 +989,10 @@ fn ProviderRouter::providers_moon_json(
   app_type : String,
   include_secrets~ : Bool = false,
 ) -> Json {
-  let queue = self.failover_queues.get(app_type).unwrap_or([])
+  let positions : Map[String, Int32] = Map([])
+  for index, id in self.ordered_failover_queue(app_type) {
+    positions[id] = index
+  }
   let obj : Map[String, Json] = Map([])
   match self.providers.get(app_type) {
     Some(providers) => {
@@ -1006,7 +1013,8 @@ fn ProviderRouter::providers_moon_json(
       for provider_id in provider_ids {
         guard providers.get(provider_id) is Some(provider) else { continue }
         obj[provider_id] = provider.to_moon_provider_json(
-          queue.contains(provider.provider_id),
+          positions.contains(provider_id),
+          queue_index=positions.get(provider_id),
           sort_index=self.provider_sort_index(app_type, provider_id),
           is_current=self.current_provider_ids.get(app_type) ==
             Some(provider_id),
@@ -1077,22 +1085,8 @@ fn ProviderRouter::ordered_failover_queue(
   self : ProviderRouter,
   app_type : String,
 ) -> Array[String] {
-  let queue : Array[String] = []
-  for provider_id in self.failover_queues.get(app_type).unwrap_or([]) {
-    queue.push(provider_id)
-  }
-  queue.sort_by(fn(left, right) {
-    let left_index = self.provider_sort_index(app_type, left).unwrap_or(999999)
-    let right_index = self
-      .provider_sort_index(app_type, right)
-      .unwrap_or(999999)
-    if left_index != right_index {
-      left_index.compare(right_index)
-    } else {
-      left.compare(right)
-    }
-  })
-  queue
+  // Queue order is routing state. Catalog sort order never changes a request.
+  self.failover_queues.get(app_type).unwrap_or([])
 }
 
 ///|
@@ -1587,18 +1581,14 @@ fn ProviderRouter::failover_queue_json(
 ) -> Json {
   let queue = self.ordered_failover_queue(app_type)
   let rows : Array[Json] = []
-  for provider_id in queue {
+  for position, provider_id in queue {
     guard self.provider_by_id(app_type, provider_id) is Some(provider) else {
       continue
-    }
-    let sort_index = match self.provider_sort_index(app_type, provider_id) {
-      Some(index) => Json::number(index.to_double())
-      None => Json::null()
     }
     let row : Map[String, Json] = {
       "providerId": Json::string(provider.provider_id),
       "providerName": Json::string(provider.provider_name),
-      "sortIndex": sort_index,
+      "sortIndex": Json(position),
     }
     if provider.notes is Some(notes) {
       row["providerNotes"] = Json::string(notes)

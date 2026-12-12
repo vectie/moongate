@@ -6,7 +6,7 @@ If you are new to MoonGate, use this order:
 
 1. Open **Providers → New Provider**, choose a preset, enter the provider's API key or use OAuth, choose a model, and **Save Provider**.
 2. Choose **Connect app** or open **Connections → List**. **Test Provider** is optional. It runs an inference and may use quota.
-3. Choose the provider, read the first choice or queue order below it, then **Connect App**. MoonDesk and MoonClaw in one workspace share a choice. Expand the impact note to check service and workspace configuration. Disconnecting the workspace does not edit Codex.
+3. Choose the provider, read the first choice or queue order below it, then **Connect App**. When the queue disagrees, choose whether to keep it or move this provider first. MoonDesk and MoonClaw in one workspace share a choice. Expand the impact note to check service and workspace configuration. Disconnecting the workspace does not edit Codex.
 4. Check **Connections → Graph** for configuration and the separate manual-test result. For manual clients, copy the address from **Connections → Manual setup** into the client.
 5. Send a message from your app. **Connections → Details** shows the relevant model round. **Activity** retains individual records and **Usage** shows totals.
 
@@ -24,7 +24,7 @@ and use arrow keys. Double-click or press Home to reset. Close returns to the li
 ### Connections
 
 The list separates the current connection and default model from recent work.
-**Shared Moon apps route** is not proof that a particular app sent a request.
+**Shared activity** is not proof that a particular app sent a request.
 **Latest request** is a retained proxy round, even if a different model was
 requested or the window was reopened. An arrow shows a difference between the
 requested model and the logged model. Open **Details** to distinguish
@@ -40,8 +40,7 @@ The connection list also offers **Start routing** when stopped.
 
 ### Budgets and waiting
 
-In **Providers → Advanced provider options**, select the billing source if
-known. This is your classification, not evidence of a subscription debit.
+Choose the **Billing source** in the provider editor if known. It is your classification, not evidence of a subscription debit. Limits are under **Advanced provider options**.
 Daily and monthly limits use local calendar time and known USD estimates.
 Leave a field blank to clear it. **Warn only** keeps the route eligible.
 **Stop new requests** excludes it once recorded spend reaches the threshold.
@@ -69,11 +68,14 @@ The **Monitoring data (advanced)** address is for Prometheus or another external
 
 ### Connections → List
 
-Use Connections after configuring a provider. It separates four facts that were previously mixed together:
+Start here to see which apps need attention. Problems come first; within a group MoonDesk comes first. One switch controls the shared workspace, but each app has its own configuration check. **Other supported apps** are not detected. Manual clients may have no installation probe.
 
 - **Installed** means MoonGate found the app on this Mac.
 - **Not connected** means MoonGate has not verified that the app points to it.
-- **Connected** means the saved wiring was read back, the chosen provider is available for routing and the local route is running. This does not certify the upstream.
+- **Setup verified** means MoonGate read back the application's configuration. Check the single service alert if routing is stopped.
+- **Working** additionally requires a successful proxy result in the last 24 hours for this specific route, current account and revision. Tests and shared traffic cannot supply this evidence.
+- **Default paused; backup active** means another eligible account may receive the next request, possibly on a different billing source. Pausing an account is not disconnecting the app.
+- **Cannot verify** means a configuration or activity check failed. Refresh before making a change.
 - **Manual setup** means MoonGate does not yet have a safe automatic configuration writer for that app.
 
 MoonDesk, MoonClaw, Codex, and Claude Desktop support automatic binding. MoonDesk appears first and consumes providers from the shared OpenClaw scope through its initialized MoonClaw runtime. MoonBook and MoonTown have explicit manual setup entries. Their template availability does not claim automatic installation detection or binding.
@@ -85,15 +87,18 @@ The collapsed diagnostics area covers sign-ins, MCP connections, and app plugins
 With automatic backup off and no policy, the selected provider gets the request.
 When the preview shows **Queue order**, the first eligible queue entry gets it, even if
 you just selected a different provider. This can use a pay-per-use account
-before a subscription. **Edit order → Move to first** changes the shared
-priority immediately. A routing policy can instead choose by session or
+before a subscription. In **Change provider**, compare both previews:
+**Change default only** leaves the queue intact. **Change default and use first**
+also moves the account to the head of the shared queue (adding it if needed).
+Confirm with **Use first**. When the default already matches, this only changes
+priority. **Edit order** opens the full queue. Sorting the provider library
+never changes routing. A routing policy can instead choose by session or
 load. The preview lists possible sources, not a promise of the next result.
 
 **Backup and failure handling → Show advanced failure controls** shows which
 provider and billing source would be used with backup on and off. Turning
 backup on, off, or resetting a circuit keeps the selected provider. If you
-choose a different provider while backup is on, that choice applies when you
-turn it off. A routing policy can still override the baseline.
+change only the default while backup is on, the queue can still take precedence. A routing policy can still override the baseline.
 
 If **Needs repair** shows different app and gateway models after an older
 configuration change, choose the intended provider in **Connections → List** and
@@ -151,14 +156,13 @@ Templates fill non-secret configuration fields. API keys stay separate and are s
 
 ### Activity
 
-Open **Filters** for matching mode, model and HTTP status. Select **Details** to inspect a request without repeating it.
+Open **Filters** for app, time range, provider, matching mode, model, HTTP status and page export. Use **Apply filters** to run the new query. **Review connection** opens the affected app; **Back to Activity** keeps the request list. Select **Details** to inspect a request without repeating it.
 
 The **Related requests** icon beside a provider's Edit button opens this page with its app scope and **Exact provider ID** selected, across all retained dates. This includes requests from before a rename; each keeps the name it had at the time. A reused ID in the same scope also matches its older records.
 
 Search by provider with **Related requests** to include the selected provider,
 previous attempts and the final destination, once per request. **Sent to**
-filters by the final recorded provider name only. **Show latest** applies the
-filters up to now. **Reread this page** keeps the original interval.
+filters by the final recorded provider name only. **Show latest** advances the last applied interval to now without applying a draft. **Reread this page** keeps the original interval.
 
 **Model contains** matches requested, forwarded and reported model names once
 per request. When the matching name differs from the displayed one, it appears
@@ -204,7 +208,7 @@ stays intact. The global summary is excluded unless you opt in. See
 
 ### Usage
 
-Use Usage to review totals for a time range or AI app. It shows request count, estimated cost, tokens, reused input, daily activity, and breakdowns by app, provider, and model.
+Use Usage to review totals for a time range or AI app. It shows request count, estimated cost, tokens, reused input, daily activity, and breakdowns by app, provider, and pricing model. Pricing uses the recorded pricing model or the logged model when absent. Provider counts use the recorded destination’s billing source. An unclassified or rolled-up request remains unknown; a missing estimate is not a zero charge.
 
 ### Operations
 

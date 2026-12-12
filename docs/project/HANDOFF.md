@@ -1,5 +1,29 @@
 # MoonGate project handoff
 
+## Paused is not disconnected — 2026-12-13
+
+[App health plan and acceptance](APP_HEALTH_2026-12-12.md).
+In the isolated two-account UI, pausing Lunar returned HTTP 200 via Solar.
+Pausing both returned 503 without sending a request. Account availability is
+not app wiring, and a routing decision is not a successful response. Read
+`appHealth` for the same decision in Graph and List. A shared workspace has
+one configuration action, not two independent traffic histories.
+
+The catalog uses `sortIndex`. Routing uses the queue array, persisted per
+account as `queueIndex`. Legacy files sort once by the old index then ID.
+Do not sort the returned routing array in place or reuse the catalog sort
+endpoint to move a provider. Compare the read-only preview before promotion
+and verify `queueHead` on readback. A priority-only change must never fall
+through to writing a client file. A conditional policy is not a forecast.
+
+For UI checks, use the isolated skipped fixture with `MOONGATE_UI_FIXTURE=1`
+and `MOONGATE_UI_QUEUE=1` (ports 15733/15734). The second browser client reads
+the temporary MoonDesk manifest; its response shows the model received by
+the test upstream. This is not the installed MoonDesk app. Stop the fixture
+before other Moon commands in this checkout. Usage groups by pricing model;
+the fixture reports a fixed model, so use Activity or the wire result to
+verify what was actually sent.
+
 ## A default is not a receipt — 2026-12-12
 
 [Connections UX phases and acceptance](CONNECTIONS_UX_2026-12-12.md).

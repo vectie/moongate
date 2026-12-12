@@ -10,6 +10,8 @@ function renderStack(id, rows, labelKeys) {
   }
   for (const row of rows.slice(0, 8)) {
     const name = firstString(row, labelKeys);
+    const charges = id === "provider-usage" ? Object.entries(row.billingRequests || {unknown:row.requestCount})
+      .filter(([,count]) => count > 0).map(([name,count]) => billingLabel(name) + ": " + compact(count)).join(" · ") : "";
     const requests = number(row.requests ?? row.requestCount ?? row.totalRequests ?? row.count);
     const div = document.createElement("div");
     div.className = "row-card";
@@ -17,6 +19,7 @@ function renderStack(id, rows, labelKeys) {
       <div>
         <strong>${content(id === "app-usage" && name === "openclaw" ? uiLabel("Moon apps (shared)") : name)}</strong>
         <small>${compact(requests)} ${escapeHtml(uiLabel(requests === 1 ? "request" : "requests"))}</small>
+        ${charges ? "<small>" + escapeHtml(charges) + "</small>" : ""}
       </div>
       <strong>${escapeHtml(uiLabel(estimateSummary(row)))}</strong>
     `;
@@ -403,6 +406,7 @@ function updateRequestControls() {
   setDisabled("request-prev", requestListLoading || requestPage === 0);
   setDisabled("request-next", requestListLoading || !snapshot || (snapshot.page + 1) * requestPageSize >= snapshot.total);
   setDisabled("request-retry", requestListLoading);
+  setDisabled("request-latest", requestListLoading);
   setDisabled("request-export-page", requestListLoading || !snapshot || snapshot.rows.length === 0);
   setDisabled("request-export-detail", requestListLoading || requestDetailLoading || !requestSelectedDetail);
   setDisabled("request-detail-retry", requestListLoading || requestDetailLoading || !requestSelectedId);
@@ -439,10 +443,14 @@ function renderLogs(data) {
     div.className = "log-item";
     const local = unsentRoute(row);
     const model = row.route?.sentModel || requestValue(row.model);
+    const earlier = previousAttempts(row).map(a => [a.providerId, a.status && "HTTP " + a.status].filter(Boolean).join(" "));
+    const failed = local || row.statusCode >= 400 || ["missing_terminal", "incomplete", "upstream_error"].includes(row.route?.outcome) ||
+      (row.errorMessage && row.route?.outcome !== "cancelled" && row.errorMessage !== "cancelled");
     const app = row.appType === "openclaw" ? uiLabel("Moon apps (shared)") : requestValue(row.appType);
     div.innerHTML = `<strong>${content(local?.name || requestValue(row.providerName))} · ${content(model)}</strong>
       ${modelMatchHint(row, model, requestQuery?.model)}
-      ${local || row.statusCode >= 400 ? `<small class="route-issue">${escapeHtml(uiLabel(requestAdvice(row)))} <button class="text-action" data-goto="overview">${escapeHtml(uiLabel("Review connection"))}</button></small>` : ""}
+      ${earlier.length ? `<small class="route-issue">${escapeHtml(uiLabel("Previous attempts"))}: ${content(earlier.join(" → "))}</small>` : ""}
+      ${failed ? `<small class="route-issue">${escapeHtml(uiLabel(requestAdvice(row)))} <button class="text-action" data-review-scope="${escapeHtml(row.appType)}">${escapeHtml(uiLabel("Review connection"))}</button></small>` : ""}
       <small>${escapeHtml([localRequestTime(row.createdAt), app, "HTTP " + requestValue(row.statusCode), requestResult(row)].join(" · "))}</small>
       ${local ? "" : `<small>${escapeHtml([uiLabel("Estimated cost USD") + ": " + uiLabel(requestEstimate(row)), uiLabel("Duration ms") + ": " + uiLabel(requestValue(row.durationMs ?? row.latencyMs))].join(" · "))}</small>`}
       <button type="button" data-request-id="${escapeHtml(row.requestId)}">${escapeHtml(uiLabel("Details"))}</button>`;
@@ -462,7 +470,14 @@ async function loadRequestExplorer() {
   requestListLoading = true;
   requestPageSnapshot = null;
   clearRequestSelection();
-  text("request-query-summary", requestQueryDescription(query));
+  const match = query.relatedProviderId ? "Exact provider ID" : query.providerName ? "Sent to" : "Related requests";
+  text("request-query-summary", [
+    ["App", query.appType === "openclaw" ? uiLabel("Moon apps (shared)") : query.appType],
+    [match, query.relatedProviderId || query.providerName || query.relatedProvider],
+    ["Model contains", query.model], ["HTTP status", query.statusCode],
+    ["Time range", query.startDate == null ? uiLabel("All retained history")
+      : localRequestTime(query.startDate) + " – " + localRequestTime(query.endDate)],
+  ].filter(([,value]) => value).map(([name,value]) => uiLabel(name) + ": " + value).join(" · "));
   text("request-page-summary", "Loading retained requests…");
   if ($("request-log")) $("request-log").innerHTML = "";
   text("request-feedback", "Loading…");
@@ -501,8 +516,9 @@ function ensureRequestExplorer() {
 
 function setExtraFilters(open) {
   $("request-extra").hidden = !open;
-  $("request-query-summary").hidden = open || !($("request-model").value ||
-    $("request-status").value || ($("request-provider").value && $("request-match").value !== "related"));
+  const query = requestQuery;
+  $("request-query-summary").hidden = open || !query || !(query.appType || query.model || query.statusCode ||
+    query.relatedProviderId || query.relatedProvider || query.providerName || query.endDate - query.startDate !== 604800);
   $("request-more").setAttribute("aria-expanded", String(open));
 }
 

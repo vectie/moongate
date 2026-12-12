@@ -631,6 +631,9 @@ async fn ProxyService::app_binding_status_json(
     "modelDrift": model_drift,
     "managedBindingFound": Json::boolean(managed),
     "bound": Json::boolean(bound),
+    "queueHead": optional_string_json(
+      self.provider_router.ordered_failover_queue(provider_app_type).get(0),
+    ),
     "next": self.provider_router.next_route(
       provider_app_type,
       current_id.unwrap_or(""),
@@ -670,7 +673,7 @@ async fn ProxyService::handle_get_app_binding(
   if usage_string_from_request(r.path, body, "previewProviderId") is Some(id) {
     write_usage_json(
       w,
-      self.provider_router.next_route(
+      self.provider_router.change_preview(
         moon_binding_provider_app_type(app_type),
         id,
       ),
@@ -725,6 +728,35 @@ async fn ProxyService::handle_bind_app(
     write_usage_bad_request(w, "provider_unavailable")
     return
   }
+  let promote = proxy_bool_request(r.path, body, "promote") == Some(true)
+  // A priority-only action must never silently repair or switch a client
+  // whose configuration changed while the preview was open.
+  let priority_only = proxy_bool_request(r.path, body, "priorityOnly") ==
+    Some(true)
+  if priority_only {
+    let status = self.app_binding_status_json(app_type, host, port)
+    guard promote &&
+      status is { "bound": true, "currentProviderId": String(current), .. } &&
+      current == provider_id else {
+      write_usage_bad_request(w, "Routing changed. Review the new preview.")
+      return
+    }
+  }
+  if promote &&
+    !self.provider_router.can_promote(provider_app_type, provider_id, body) {
+    write_usage_bad_request(w, "Routing changed. Review the new preview.")
+    return
+  }
+  if priority_only {
+    let router = self.provider_router
+    router.failover_queues[provider_app_type] = router.prioritized(
+      provider_app_type, provider_id,
+    )
+    if self.persist_provider_store_or_error(w) {
+      write_usage_json(w, self.app_binding_status_json(app_type, host, port))
+    }
+    return
+  }
   let provider_model = provider.binding_model(@suite.default_model())
   if (app_type == "moondesk" || app_type == "moonclaw" || app_type == "codex") &&
     provider_model.trim().is_empty() {
@@ -776,6 +808,12 @@ async fn ProxyService::handle_bind_app(
       return
     }
     Ok(_) => ()
+  }
+  if promote {
+    let router = self.provider_router
+    router.failover_queues[provider_app_type] = router.prioritized(
+      provider_app_type, provider_id,
+    )
   }
   self.provider_router.set_current_provider(provider_app_type, provider_id)
   self.proxy_takeover_enabled.set(provider_app_type, true)

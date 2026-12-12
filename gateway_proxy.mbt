@@ -425,7 +425,7 @@ async fn ProxyService::apply_global_config_request(
 
 ///|
 fn moon_stop_proxy_takeover_error() -> String {
-  "仍有应用处于代理接管状态，请先在设置中关闭对应应用接管后再停止本地路由。"
+  "Disconnect apps in Connections before stopping routing."
 }
 
 ///|
@@ -948,7 +948,23 @@ async fn ProxyService::handle_proxy_add_failover_queue(
     write_usage_bad_request(w, "missing_provider_id_or_app_type")
     return
   }
-  self.provider_router.add_to_failover_queue(query.app_type, query.provider_id)
+  let router = self.provider_router
+  if proxy_bool_request(r.path, body, "moveFirst") == Some(true) {
+    guard router
+      .ordered_failover_queue(query.app_type)
+      .contains(query.provider_id) &&
+      router.provider_by_id(query.app_type, query.provider_id) is Some(provider) &&
+      provider.provider_type != Some("official") else {
+      write_usage_bad_request(w, "Queue entry unavailable")
+      return
+    }
+    router.failover_queues[query.app_type] = router.prioritized(
+      query.app_type,
+      query.provider_id,
+    )
+  } else {
+    router.add_to_failover_queue(query.app_type, query.provider_id)
+  }
   if !self.persist_provider_store_or_error(w) {
     return
   }

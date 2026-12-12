@@ -502,6 +502,7 @@ fn ProxyService::moon_apply_import_providers(
   let mut imported = 0
   for app_type in moon_suite_app_types() {
     guard root.get(app_type) is Some(Object(app_providers)) else { continue }
+    let queue : Array[(Int32, String)] = []
     for provider_id, provider_json in app_providers {
       guard provider_json is Object(provider_obj) else { continue }
       guard provider_target_from_request("", Some(provider_json), app_type)
@@ -524,7 +525,11 @@ fn ProxyService::moon_apply_import_providers(
         self.provider_router.set_current_provider(app_type, target.provider_id)
       }
       if json_bool_from_map(provider_obj, "inFailoverQueue").unwrap_or(false) {
-        self.provider_router.add_to_failover_queue(app_type, target.provider_id)
+        // Older stores used the list index, then ID, to dispatch requests.
+        let index = proxy_json_int(provider_obj, "queueIndex").unwrap_or(
+          proxy_json_int(provider_obj, "sortIndex").unwrap_or(999999),
+        )
+        queue.push((index, target.provider_id))
       }
       match proxy_json_int(provider_obj, "sortIndex") {
         Some(sort_index) =>
@@ -536,6 +541,14 @@ fn ProxyService::moon_apply_import_providers(
         None => ()
       }
     }
+    queue.sort_by(fn(a, b) {
+      if a.0 == b.0 {
+        a.1.compare(b.1)
+      } else {
+        a.0.compare(b.0)
+      }
+    })
+    self.provider_router.set_failover_queue(app_type, queue.map(item => item.1))
   }
   match root.get("universalProviders") {
     Some(Object(universal)) =>

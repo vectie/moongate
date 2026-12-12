@@ -192,7 +192,6 @@ async function refreshDashboard() {
   if ($("gateway-state")) $("gateway-state").className = stateClass(gatewayState);
   const gatewayGood = healthProbe.ok && stateClass(gatewayState).includes("good");
   if ($("gateway-dot")) $("gateway-dot").className = `dot ${gatewayGood ? "good" : "bad"}`;
-  if ($("gateway-hero-dot")) $("gateway-hero-dot").className = `dot ${gatewayGood ? "good" : "bad"}`;
   if ($("sidebar-gateway-dot")) $("sidebar-gateway-dot").className = `dot ${gatewayGood ? "good pulse" : "bad"}`;
   text("sidebar-gateway-state", gatewayGood ? "MoonGate connected" : "MoonGate unavailable");
   text("gateway-detail", statusProbe.ok ? firstString(status, ["address", "baseUrl", "url"], "Local API ready") : statusProbe.error);
@@ -205,7 +204,6 @@ async function refreshDashboard() {
       : stateText(proxyValue);
   text("proxy-state", proxyState);
   if ($("proxy-state")) $("proxy-state").className = stateClass(proxyState);
-  text("proxy-detail", proxyProbe.ok ? firstString(proxy, ["model", "activeModel", "provider"], "AI routing status") : proxyProbe.error);
 
   if (summaryProbe.ok || statusProbe.ok) {
     updateTotals(summary, status);
@@ -276,7 +274,7 @@ function showError(error, heading = "Data refresh failed") {
     });
     box.appendChild(dismiss);
   }
-  if (message) message.textContent = error && error.message ? error.message : String(error);
+  if (message) message.textContent = uiLabel(error?.message || String(error));
   if (box) box.hidden = false;
   if (heading === "Data refresh failed") {
     text("ui-updated", "Refresh failed");
@@ -444,7 +442,15 @@ $("binding-rows")?.addEventListener("click", (event) => {
   }
 });
 
+$("binding-rows")?.addEventListener("toggle", event => {
+  if (!event.target.matches(".switch-account[open]")) return;
+  const select = event.target.querySelector("[data-binding-provider]");
+  const row = bindingRows.find(row => row.app.id === select?.dataset.bindingProvider);
+  if (row && select.sameDefault && !select.nextElementSibling.textContent) previewBinding(select, row).catch(showError);
+}, true);
+
 $("binding-rows")?.addEventListener("change", event => {
+  if (event.target.matches(".binding-preview input")) return updateChoice(event.target.closest(".binding-preview").previousElementSibling);
   const select = event.target.closest('[data-binding-provider]');
   if (!select) return;
   const row = bindingRows.find(row => row.app.id === select.dataset.bindingProvider);
@@ -458,6 +464,14 @@ $("usage-apply")?.addEventListener("click", () => {
 $("request-filters")?.addEventListener("submit", (event) => {
   event.preventDefault();
   applyRequestFilters().catch(showError);
+});
+$("request-latest")?.addEventListener("click", () => {
+  if (!requestQuery) return applyRequestFilters().catch(showError);
+  const endDate = Math.floor(Date.now() / 1000);
+  const range = requestQuery.startDate == null ? {} : { startDate:endDate - (requestQuery.endDate - requestQuery.startDate) };
+  requestQuery = {...requestQuery, ...range, endDate};
+  requestPage = 0;
+  loadRequestExplorer().catch(showError);
 });
 $("request-reset")?.addEventListener("click", () => applyRequestFilters(true).catch(showError));
 $("request-prev")?.addEventListener("click", () => changeRequestPage(-1).catch(showError));
@@ -537,9 +551,7 @@ $("resilience")?.addEventListener("click", (event) => {
   } else if (button.dataset.resilienceAction === "remove-failover") {
     deleteJson(endpoints.failoverQueue, { appType, providerId }).then(loadResilience).catch(showError);
   } else if (button.dataset.resilienceAction === "first") {
-    const ids = Array.from($("failover-queue").querySelectorAll('[data-resilience-action="remove-failover"]'), el => el.dataset.providerId);
-    const updates = [providerId, ...ids.filter(id => id !== providerId)].map((id, sortIndex) => ({id, sortIndex}));
-    postJson(endpoints.providerOrder, {appType, updates}).then(loadResilience).catch(showError);
+    postJson(endpoints.failoverQueue, {appType, providerId, moveFirst:true}).then(loadResilience).catch(showError);
   }
 });
 
@@ -628,11 +640,19 @@ function attachDivider(handle) {
 }
 
 document.querySelectorAll(".pane-divider").forEach(attachDivider);
+$("connection-graph-routes")?.addEventListener("toggle", event => {
+  if (!event.target.matches(".graph-detail[open]")) return;
+  document.querySelectorAll(".graph-detail[open]").forEach(el => { if (el !== event.target) el.open = false; });
+}, true);
 
 function goToPage(page, preserveHash = false) {
   if (page === "bindings") page = "overview";
   const target = document.querySelector(`[data-page-view="${page}"]`);
   if (!target) return;
+  if (page !== activePage && (page === "overview" || page === "connections")) {
+    const list = $(page === "overview" ? "binding-rows" : "connection-graph-routes");
+    if (list) list.textContent = uiLabel("Loading…");
+  }
   activePage = page;
   const inspection = $("route-inspection");
   if (!preserveHash && inspection) {
@@ -689,6 +709,18 @@ document.addEventListener("click", (event) => {
   const account = event.target.closest("[data-account]");
   if (account) {
     openAccount(account.dataset.scope, account.dataset.account);
+    return;
+  }
+  const review = event.target.closest("[data-review-scope]");
+  if (review) {
+    const scope = review.dataset.reviewScope;
+    const app = frameworkApps.find(a => (a.providerAppType || a.id) === scope);
+    if (app && app.bindingMode !== "manual") preferredBindingProvider = {scope, focus:true};
+    navigateToPage(app?.bindingMode === "manual" ? "connect" : "overview");
+    const back = $("context-return");
+    back.hidden = false;
+    back.dataset.goto = "requests";
+    back.textContent = uiLabel("Back to Activity");
     return;
   }
   const linkApp = event.target.closest("[data-connection]");

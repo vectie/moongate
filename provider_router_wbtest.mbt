@@ -211,7 +211,7 @@ test "provider router exports prometheus provider and circuit metrics" {
 }
 
 ///|
-test "provider router failover enabled uses moongate sorted queue ignoring current" {
+test "provider router failover enabled uses explicit queue order ignoring current" {
   let router = ProviderRouter::new()
   router.upsert_provider(
     ProviderRouteTarget::new(
@@ -233,8 +233,8 @@ test "provider router failover enabled uses moongate sorted queue ignoring curre
   let selected = router.select_providers("claude", now_ms=1000)
   assert_true(selected.is_ok())
   assert_eq(selected.providers.length(), 2)
-  assert_eq(selected.providers[0].provider_id, "a")
-  assert_eq(selected.providers[1].provider_id, "b")
+  assert_eq(selected.providers[0].provider_id, "b")
+  assert_eq(selected.providers[1].provider_id, "a")
 }
 
 ///|
@@ -579,7 +579,7 @@ test "provider router exposes moongate failover queue and available providers" {
     {
       "providerId": "b",
       "providerName": "Provider B",
-      "sortIndex": null,
+      "sortIndex": 0,
       "providerNotes": "Fallback provider",
     },
   ])
@@ -601,7 +601,7 @@ test "provider router exposes moongate failover queue and available providers" {
 }
 
 ///|
-test "provider router failover queue uses moongate stored provider sort index" {
+test "provider router failover queue is independent of catalog display indices" {
   let router = ProviderRouter::new()
   router.upsert_provider(
     ProviderRouteTarget::new(
@@ -625,8 +625,8 @@ test "provider router failover queue uses moongate stored provider sort index" {
   )
   router.set_failover_queue("codex", ["b", "a"])
   json_inspect(router.failover_queue_json("codex"), content=[
-    { "providerId": "a", "providerName": "Provider A", "sortIndex": 3 },
-    { "providerId": "b", "providerName": "Provider B", "sortIndex": 7 },
+    { "providerId": "b", "providerName": "Provider B", "sortIndex": 0 },
+    { "providerId": "a", "providerName": "Provider A", "sortIndex": 1 },
   ])
 }
 
@@ -649,7 +649,7 @@ test "provider router add remove failover queue mirrors moongate semantics" {
   router.add_to_failover_queue("claude", "a")
   router.add_to_failover_queue("claude", "a")
   json_inspect(router.failover_queue_json("claude"), content=[
-    { "providerId": "a", "providerName": "Provider A", "sortIndex": null },
+    { "providerId": "a", "providerName": "Provider A", "sortIndex": 0 },
   ])
   router.record_result("a", "claude", false, false, now_ms=1000)
   guard router.get_circuit_breaker_stats("a", "claude") is Some(open_stats) else {
@@ -681,7 +681,7 @@ test "provider router moongate auto failover enable seeds empty queue" {
     {
       "providerId": "current",
       "providerName": "Current Provider",
-      "sortIndex": null,
+      "sortIndex": 0,
     },
   ])
   assert_true(router.set_auto_failover_checked("codex", false))
@@ -713,7 +713,7 @@ test "queue priority affects dispatch but never replaces the default" {
       { id: "current", sort_index: 1, },
     ]),
   )
-  router.set_failover_queue("codex", ["current", "p1"])
+  router.set_failover_queue("codex", ["p1", "current"])
   assert_true(router.set_auto_failover_checked("codex", true))
   assert_true(router.auto_failover_enabled_for_app("codex"))
   assert_eq(router.current_provider_id("codex"), Some("current"))
@@ -854,7 +854,7 @@ test "deleting a standalone default never promotes a sorted neighbor" {
   assert_true(router.delete_provider("claude", "a"))
   assert_eq(router.current_provider_id("claude"), None)
   json_inspect(router.failover_queue_json("claude"), content=[
-    { "providerId": "b", "providerName": "Provider B", "sortIndex": null },
+    { "providerId": "b", "providerName": "Provider B", "sortIndex": 0 },
   ])
   assert_false(router.delete_provider("claude", "missing"))
 }

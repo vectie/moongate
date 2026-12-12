@@ -3,7 +3,7 @@ fn moongate_rabbita_shell_view(
   api_base~ : String = "http://127.0.0.1:15721",
 ) -> @html.Html {
   fn asset(file : String) {
-    "/assets/\{file}?v=22"
+    "/assets/\{file}?v=23"
   }
   fn script(name : String) {
     @html.script(src=asset(name + ".js"), moongate_rabbita_empty())
@@ -252,7 +252,7 @@ fn moongate_rabbita_usage_page() -> @html.Html {
         "App and time totals", "By Provider", "provider-usage",
       ),
       moongate_rabbita_stack_panel(
-        "App and time totals", "By Model", "filtered-model-usage",
+        "App and time totals", "By pricing model", "filtered-model-usage",
       ),
     ]),
   ])
@@ -305,7 +305,6 @@ fn moongate_rabbita_advanced_page() -> @html.Html {
   moongate_rabbita_page("advanced", "Settings", false, [
     @html.section(id="overview", class="hero", [
       @html.div(class="hero-state", [
-        @html.span(id="gateway-hero-dot", class="dot warn", ""),
         @html.div(class="hero-text", [
           @html.strong([
             @html.text("MoonGate "),
@@ -318,7 +317,6 @@ fn moongate_rabbita_advanced_page() -> @html.Html {
         @html.div(class="hero-stat", [
           @html.span("AI routing"),
           @html.strong(id="proxy-state", "Loading"),
-          @html.small(id="proxy-detail", "Checking route state"),
         ]),
         @html.div(class="hero-stat", [
           @html.span("Settings access"),
@@ -338,12 +336,6 @@ fn moongate_rabbita_advanced_page() -> @html.Html {
           class="button-secondary",
           type_="button",
           "Start Routing",
-        ),
-        @html.button(
-          class="button-secondary",
-          type_="button",
-          attrs=@html.Attrs::build().data_set("goto", "usage"),
-          "View Usage",
         ),
       ]),
     ]),

@@ -2288,7 +2288,7 @@ test "proxy lifecycle state matches moongate command aliases" {
   assert_true(gateway.proxy.takeover_active())
   assert_eq(
     moon_stop_proxy_takeover_error(),
-    "仍有应用处于代理接管状态，请先在设置中关闭对应应用接管后再停止本地路由。",
+    "Disconnect apps in Connections before stopping routing.",
   )
   gateway.proxy.clear_takeover()
   assert_false(gateway.proxy.takeover_active())
@@ -2309,7 +2309,7 @@ test "proxy lifecycle state matches moongate command aliases" {
     {
       "providerId": "codex-oauth",
       "providerName": "Codex OAuth",
-      "sortIndex": null,
+      "sortIndex": 0,
     },
   ])
 }

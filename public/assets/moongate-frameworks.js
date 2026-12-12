@@ -88,7 +88,6 @@ function sortedProviderRows(rows) {
     const rightApp = firstString(right, ["appType", "app", "type"], "");
     const byFramework = providerFrameworkOrder(leftApp) - providerFrameworkOrder(rightApp);
     if (byFramework !== 0) return byFramework;
-    if ((left.isCurrent === true) !== (right.isCurrent === true)) return left.isCurrent === true ? -1 : 1;
     const leftConfigured = left.origin === "user";
     const rightConfigured = right.origin === "user";
     if (leftConfigured !== rightConfigured) return leftConfigured ? -1 : 1;
@@ -159,11 +158,10 @@ function renderProviderRows(data, error = "") {
     tr.tabIndex = 0;
     tr.setAttribute("aria-selected", routeKey === selectedProviderKey ? "true" : "false");
     tr.classList.toggle("selected", routeKey === selectedProviderKey);
-    if (row.isCurrent === true) tr.dataset.currentProvider = "true";
     tr.innerHTML = `
       <td><strong>${content(provider)}</strong><small>${linked.length ? "" : content(providerTemplateFrameworkLabel(app)) + " · "}${content(model)}</small>${error ? `<small>${escapeHtml(error)}</small>` : ""}</td>
       <td>${escapeHtml(uiLabel(charge))}</td>
-      <td>${linked.length ? content(linked.join(" + ")) : escapeHtml(uiLabel("No verified connection"))}
+      <td>${linked.length ? content(linked.join(" + ")) : escapeHtml(uiLabel(row.inFailoverQueue ? "In backup queue" : "No verified default"))}
         <small class="${statusClassName}">${linked.length ? escapeHtml(uiLabel("Default provider")) + " · " : ""}${escapeHtml(uiLabel(statusLabel))}</small>${credentialStateHtml}</td>
       <td><div class="inline-actions provider-actions">${actionIcon("edit", "Edit", `data-provider-edit="${escapeHtml(providerId)}" data-provider-app="${escapeHtml(app)}"`)}
         ${actionIcon("requests", "Related requests", "data-provider-requests")}</div></td>
@@ -478,7 +476,7 @@ function applyProviderTemplate() {
   $("provider-app").disabled = Boolean(existing);
   $("provider-id").value = provider.id;
   $("provider-id").readOnly = Boolean(existing && providerRow(provider.appType)?.mode !== "additive");
-  fillProviderLimits(provider);
+  fillProviderLimits(existing || provider);
   $("provider-name").value = provider.name;
   $("provider-type").value = firstString(provider, ["providerType", "category"], "");
   $("provider-base-url").value = firstString(provider, ["baseUrl"], "");

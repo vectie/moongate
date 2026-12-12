@@ -12,6 +12,9 @@ priv struct RouteIncident {
 ///|
 fn RequestLog::activity_json(self : RequestLog) -> Json {
   {
+    "selectedProvider": optional_string_json(
+      self.route.bind(r => json_string_field(r, "selectedProvider")),
+    ),
     "selectionError": optional_string_json(
       self.route.bind(r => json_string_field(r, "selectionError")),
     ),
