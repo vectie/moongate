@@ -20,7 +20,26 @@ async fn exercise_model_response(
     gateway.model,
     gateway.logger,
   )
-  let scope = if path.has_prefix("/openclaw/") { "openclaw" } else { "codex" }
+  let scope = if path == "/fixture-gemini" {
+    "gemini"
+  } else if path.has_prefix("/openclaw/") {
+    "openclaw"
+  } else {
+    "codex"
+  }
+  router.add_handler(Post, "/fixture-gemini", (r, w) => {
+    ignore(r.body.read_all())
+    let request = gateway.usage.begin_request(1)
+    ignore(gateway.proxy.activate_provider(request, "gemini"))
+    request.record_request_context("gemini", "example")
+    request.record_stream_mode(streaming)
+    gateway.proxy.forward_gemini_generation(
+      request,
+      "http://127.0.0.1:\{upstream.port()}/generate",
+      {},
+      w,
+    )
+  })
   gateway.proxy.provider_router.upsert_provider(
     ProviderRouteTarget::new(
       app_type=scope,
@@ -216,4 +235,58 @@ async test "model HTTP JSON errors and truncation cannot become a successful con
     streaming=false,
   )
   assert_true(request_log_is_success(log))
+  assert_true(log.route is Some({ "usageReported": false, .. }))
+  assert_false(log.route is Some({ "reportedModel": String(_), .. }))
+}
+
+///|
+async test "model stream terminal-only output and call are forwarded exactly once" {
+  let done =
+    #|data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"once"}]},{"type":"function_call","name":"sum","call_id":"c","arguments":"{}"}]}}
+    #|
+  let delta =
+    #|data: {"type":"response.output_text.delta","delta":"once"}
+    #|
+    #|data: {"type":"response.output_item.done","item":{"type":"function_call","name":"sum","call_id":"c","arguments":"{}"}}
+    #|
+    #|
+  for body in [done, delta + done] {
+    let (output, log) = exercise_model_response(body, chat_source=false)
+    assert_eq(output.split("once").count(), 2)
+    assert_eq(output.split("sum").count(), 2)
+    assert_true(output.contains("\"finish_reason\":\"tool_calls\""))
+    assert_true(log.route is Some({ "outcome": "tool_call", .. }))
+  }
+  let (output, log) = exercise_model_response(
+    "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{}]},\"finish_reason\":\"tool_calls\"}]}\n\n",
+  )
+  assert_false(output.contains("[DONE]"))
+  assert_false(request_log_is_success(log))
+}
+
+///|
+async test "Gemini native generation preserves protocol and requires actual output" {
+  let answer =
+    #|{"modelVersion":"reported","candidates":[{"content":{"parts":[{"text":"answer"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":2,"totalTokenCount":3}}
+  let path = "/fixture-gemini"
+  for body in [answer, "[\{answer}]", "data: \{answer}\n\n"] {
+    let (output, log) = exercise_model_response(
+      body,
+      path~,
+      streaming=body.has_prefix("data:"),
+    )
+    assert_true(output.contains("answer"))
+    assert_eq(log.model, "reported")
+    assert_true(request_log_is_success(log))
+    assert_eq(log.output_tokens, 1)
+  }
+  for body in ["{}", "data: {\"error\":{\"code\":429}}\n\n", ": heartbeat\n\n"] {
+    let (output, log) = exercise_model_response(
+      body,
+      path~,
+      streaming=body != "{}",
+    )
+    assert_true(output.contains("error"))
+    assert_false(request_log_is_success(log))
+  }
 }

@@ -1295,53 +1295,93 @@ fn openai_chat_role_chunk(id : String, model : String, created : Int32) -> Json 
 }
 
 ///|
-fn codex_stream_event_to_openai_chat_chunk(
-  parsed : Json,
-  id : String,
-  model : String,
-  created : Int32,
-) -> Json? {
-  guard parsed is Object(obj) else { return None }
-  match obj.get("type") {
-    Some(String("response.output_text.delta")) => {
-      let delta = json_string_from_map(obj, "delta").unwrap_or("")
-      Some(
-        openai_chat_delta_chunk(
-          id,
-          model,
-          created,
-          { "content": Json::string(delta) },
-          Json::null(),
-        ),
+priv struct ResponsesChatStream {
+  id : String
+  model : String
+  created : Int32
+  mut sent_text : Bool
+  mut tool_count : Int32
+}
+
+///|
+async fn ResponsesChatStream::send(
+  self : ResponsesChatStream,
+  w : @httpx.ResponseWriter,
+  delta : Map[String, Json],
+  finish~ : Json = Json::null(),
+) -> Int32 {
+  let data = openai_chat_delta_chunk(
+    self.id,
+    self.model,
+    self.created,
+    delta,
+    finish,
+  ).stringify()
+  w.write("data: \{data}\n\n")
+  w.flush()
+  data.length()
+}
+
+///|
+async fn ResponsesChatStream::send_call(
+  self : ResponsesChatStream,
+  w : @httpx.ResponseWriter,
+  item : Map[String, Json],
+) -> Int32 {
+  let call = openai_tool_call_delta_from_response_item(item, self.tool_count)
+  self.tool_count += 1
+  self.send(w, { "tool_calls": [call] })
+}
+
+///|
+// Some providers only include the answer in response.completed. Do not
+// duplicate output already sent as deltas or repeat completed tool calls.
+async fn ResponsesChatStream::forward(
+  self : ResponsesChatStream,
+  event : Json,
+  w : @httpx.ResponseWriter,
+) -> Int32 {
+  match event {
+    {
+      "type": String("response.output_text.delta" | "response.refusal.delta"),
+      "delta": String(delta),
+      ..
+    } if !delta.is_empty() => {
+      self.sent_text = true
+      self.send(w, { "content": Json(delta) })
+    }
+    { "type": "response.output_item.done", "item": Object(item), .. } if item.get(
+        "type",
+      ) ==
+      Some(Json("function_call")) => self.send_call(w, item)
+    { "type": "response.completed", "response": response, .. } => {
+      let mut bytes = 0
+      if !self.sent_text {
+        let output = extract_chat_completion_output(response)
+        if !output.content.is_empty() {
+          bytes += self.send(w, { "content": Json(output.content) })
+          self.sent_text = true
+        }
+      }
+      if self.tool_count == 0 && response is { "output": Array(items), .. } {
+        for item in items {
+          if item is Object(fields) &&
+            fields.get("type") == Some(Json("function_call")) {
+            bytes += self.send_call(w, fields)
+          }
+        }
+      }
+      if self.tool_count == 0 && !self.sent_text {
+        return bytes
+      }
+      bytes +
+      self.send(
+        w,
+        {},
+        finish=Json(if self.tool_count > 0 { "tool_calls" } else { "stop" }),
       )
     }
-    Some(String("response.output_item.done")) =>
-      match obj.get("item") {
-        Some(Object(item)) =>
-          if item.get("type") is Some(String("function_call")) {
-            Some(
-              openai_chat_delta_chunk(
-                id,
-                model,
-                created,
-                {
-                  "tool_calls": Json::array([
-                    openai_tool_call_delta_from_response_item(item),
-                  ]),
-                },
-                Json::null(),
-              ),
-            )
-          } else {
-            None
-          }
-        _ => None
-      }
-    Some(String("response.completed")) =>
-      Some(
-        openai_chat_delta_chunk(id, model, created, {}, Json::string("stop")),
-      )
-    _ => None
+    _ => 0
   }
 }
 
@@ -1888,9 +1928,12 @@ fn openai_tool_call_from_response_item(item : Map[String, Json]) -> Json {
 }
 
 ///|
-fn openai_tool_call_delta_from_response_item(item : Map[String, Json]) -> Json {
+fn openai_tool_call_delta_from_response_item(
+  item : Map[String, Json],
+  index : Int32,
+) -> Json {
   Json::object({
-    "index": Json::number(0.0),
+    "index": Json(index),
     "id": Json::string(
       json_string_from_map(item, "call_id").unwrap_or(
         generate_chat_completion_id(),

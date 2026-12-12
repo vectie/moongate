@@ -63,7 +63,8 @@ fn codex_chat_bridge_request(
       request,
     )
   })
-  guard chat_request is Object(obj) else { return chat_request }
+  guard chat_request is Object(fields) else { return chat_request }
+  let obj = fields.copy()
   obj["model"] = Json::string(provider.map_model_for_upstream(client_model))
   Json::object(obj)
 }
@@ -140,6 +141,7 @@ async fn ProxyService::handle_codex_responses(
       return
     }
     Ok(json) => {
+      usage.note_input(json)
       let stream = json_bool_field(json, "stream").unwrap_or(false)
       usage.record_stream_mode(stream)
       let request = normalize_codex_oauth_request(json)
@@ -209,6 +211,7 @@ async fn ProxyService::handle_chat_completions(
       return
     }
     Ok(json) => {
+      usage.note_input(json)
       let response_model = openai_chat_model(json).unwrap_or(model)
       let stream = json_bool_field(json, "stream").unwrap_or(false)
       usage.record_stream_mode(stream)
@@ -281,20 +284,9 @@ async fn ProxyService::forward_non_streaming_chat_completion(
   w : @httpx.ResponseWriter,
   original_chat_request~ : Json? = None,
 ) -> Unit {
-  let selection = self.provider_router.provider_chain_after_activation(
-    app_type,
-    usage.current_provider_id(),
-  )
-  if provider_selection_is_all_circuits_open(selection) {
-    usage.write_provider_selection_error(
-      self,
-      app_type,
-      AllProvidersCircuitOpen,
-      w,
-    )
+  guard self.request_candidates(usage, app_type, w) is Some(providers) else {
     return
   }
-  let providers = if selection.is_ok() { selection.providers } else { [] }
   let attempted_provider_ids : Array[String] = []
   for ;; {
     let active_provider = self.active_provider_target(usage, providers)
@@ -320,19 +312,14 @@ async fn ProxyService::forward_non_streaming_chat_completion(
         }
         match
           self.post_codex_compatible_provider_json(
-            provider, endpoint, provider_request,
+            provider,
+            endpoint,
+            provider_request,
+            usage=Some(usage),
           ) {
           Ok((response, body)) =>
             if use_chat_bridge && response.code == 200 {
-              let converted = try @json.parse(body) catch {
-                _ => body
-              } noraise {
-                chat_response =>
-                  openai_chat_completion_to_codex_response_with_request(
-                    chat_response, response_model, request,
-                  ).stringify()
-              }
-              (response, converted)
+              (response, converted_chat_body(body, response_model, request))
             } else {
               (response, body)
             }
@@ -374,6 +361,16 @@ async fn ProxyService::forward_non_streaming_chat_completion(
         }
       }
       _ => {
+        guard active_provider is Some(provider) &&
+          provider.access_method() == "oauth" else {
+          usage.write_provider_selection_error(
+            self,
+            app_type,
+            NoProvidersConfigured,
+            w,
+          )
+          return
+        }
         guard auth.credentials is Some(creds) else {
           usage.record_unauthorized_with_provider(self)
           w.header().set("Content-Type", "application/json")
@@ -391,7 +388,10 @@ async fn ProxyService::forward_non_streaming_chat_completion(
         )
         let response = client.post(
           "/backend-api/codex/responses",
-          openclaw_codex_request(app_type, request),
+          usage.note_outbound(
+            openclaw_codex_request(app_type, request),
+            "openai_responses",
+          ),
         )
         let response_body = client.read_all().text()
         client.close()
@@ -466,20 +466,9 @@ async fn ProxyService::forward_streaming_chat_completion(
   w : @httpx.ResponseWriter,
   original_chat_request~ : Json? = None,
 ) -> Unit {
-  let selection = self.provider_router.provider_chain_after_activation(
-    app_type,
-    usage.current_provider_id(),
-  )
-  if provider_selection_is_all_circuits_open(selection) {
-    usage.write_provider_selection_error(
-      self,
-      app_type,
-      AllProvidersCircuitOpen,
-      w,
-    )
+  guard self.request_candidates(usage, app_type, w) is Some(providers) else {
     return
   }
-  let providers = if selection.is_ok() { selection.providers } else { [] }
   let attempted_provider_ids : Array[String] = []
   for ;; {
     let active_provider = self.active_provider_target(usage, providers)
@@ -505,7 +494,7 @@ async fn ProxyService::forward_streaming_chat_completion(
         }
         match
           self.post_codex_compatible_provider_stream(
-            provider, endpoint, provider_request,
+            provider, endpoint, provider_request, usage,
           ) {
           Ok((client, response)) => (client, response, use_chat_bridge)
           Err(error) => {
@@ -546,6 +535,16 @@ async fn ProxyService::forward_streaming_chat_completion(
         }
       }
       _ => {
+        guard active_provider is Some(provider) &&
+          provider.access_method() == "oauth" else {
+          usage.write_provider_selection_error(
+            self,
+            app_type,
+            NoProvidersConfigured,
+            w,
+          )
+          return
+        }
         guard auth.credentials is Some(creds) else {
           usage.record_unauthorized_with_provider(self)
           w.header().set("Content-Type", "application/json")
@@ -563,7 +562,10 @@ async fn ProxyService::forward_streaming_chat_completion(
         )
         let response = client.post(
           "/backend-api/codex/responses",
-          openclaw_codex_request(app_type, request),
+          usage.note_outbound(
+            openclaw_codex_request(app_type, request),
+            "openai_responses",
+          ),
         )
         (client, response, false)
       }
@@ -602,7 +604,7 @@ async fn ProxyService::forward_streaming_chat_completion(
       w.flush()
       return
     }
-    match client.read_until("\n") {
+    match (client.read_until("\n") catch { _ => None }) {
       None => {
         client.close()
         let error_body = "{\"error\":{\"message\":\"Streaming response ended before first chunk\",\"type\":\"upstream_error\"}}"
@@ -658,20 +660,9 @@ async fn ProxyService::forward_non_streaming_codex_response(
   app_type : String,
   w : @httpx.ResponseWriter,
 ) -> Unit {
-  let selection = self.provider_router.provider_chain_after_activation(
-    app_type,
-    usage.current_provider_id(),
-  )
-  if provider_selection_is_all_circuits_open(selection) {
-    usage.write_provider_selection_error(
-      self,
-      app_type,
-      AllProvidersCircuitOpen,
-      w,
-    )
+  guard self.request_candidates(usage, app_type, w) is Some(providers) else {
     return
   }
-  let providers = if selection.is_ok() { selection.providers } else { [] }
   let attempted_provider_ids : Array[String] = []
   for ;; {
     let active_provider = self.active_provider_target(usage, providers)
@@ -697,21 +688,21 @@ async fn ProxyService::forward_non_streaming_codex_response(
         }
         match
           self.post_codex_compatible_provider_json(
-            provider, provider_endpoint, provider_request,
+            provider,
+            provider_endpoint,
+            provider_request,
+            usage=Some(usage),
           ) {
           Ok((response, body)) =>
             if use_chat_bridge && response.code == 200 {
-              let converted = try @json.parse(body) catch {
-                _ => body
-              } noraise {
-                chat_response =>
-                  openai_chat_completion_to_codex_response_with_request(
-                    chat_response,
-                    codex_request_model(request, model),
-                    outbound_request,
-                  ).stringify()
-              }
-              (response, converted)
+              (
+                response,
+                converted_chat_body(
+                  body,
+                  codex_request_model(request, model),
+                  outbound_request,
+                ),
+              )
             } else {
               (response, body)
             }
@@ -754,6 +745,16 @@ async fn ProxyService::forward_non_streaming_codex_response(
         }
       }
       _ => {
+        guard active_provider is Some(provider) &&
+          provider.access_method() == "oauth" else {
+          usage.write_provider_selection_error(
+            self,
+            app_type,
+            NoProvidersConfigured,
+            w,
+          )
+          return
+        }
         guard auth.credentials is Some(creds) else {
           usage.record_unauthorized_with_provider(self)
           w.header().set("Content-Type", "application/json")
@@ -771,7 +772,10 @@ async fn ProxyService::forward_non_streaming_codex_response(
         )
         let response = client.post(
           endpoint,
-          openclaw_codex_request(app_type, request),
+          usage.note_outbound(
+            openclaw_codex_request(app_type, request),
+            "openai_responses",
+          ),
         )
         let response_body = client.read_all().text()
         client.close()
@@ -840,6 +844,26 @@ fn codex_request_model(request : Json, fallback : String) -> String {
 }
 
 ///|
+// Never turn missing upstream metadata into reported usage or a model.
+fn converted_chat_body(body : String, model : String, request : Json) -> String {
+  let source = @json.parse(body) catch { _ => return body }
+  let converted = openai_chat_completion_to_codex_response_with_request(
+    source, model, request,
+  )
+  if converted is Object(obj) {
+    if json_string_field(source, "model") is None {
+      obj.remove("model")
+    }
+    if token_usage_from_openai_response(source) is None {
+      obj.remove("usage")
+    } else if source is Object(raw) && !obj.contains("usage") {
+      obj["usage"] = openai_chat_usage_to_codex_usage(raw.get("usage"))
+    }
+  }
+  converted.stringify()
+}
+
+///|
 async fn ProxyService::forward_streaming_codex_response(
   self : ProxyService,
   auth : AuthService,
@@ -852,20 +876,9 @@ async fn ProxyService::forward_streaming_codex_response(
   app_type : String,
   w : @httpx.ResponseWriter,
 ) -> Unit {
-  let selection = self.provider_router.provider_chain_after_activation(
-    app_type,
-    usage.current_provider_id(),
-  )
-  if provider_selection_is_all_circuits_open(selection) {
-    usage.write_provider_selection_error(
-      self,
-      app_type,
-      AllProvidersCircuitOpen,
-      w,
-    )
+  guard self.request_candidates(usage, app_type, w) is Some(providers) else {
     return
   }
-  let providers = if selection.is_ok() { selection.providers } else { [] }
   let attempted_provider_ids : Array[String] = []
   for ;; {
     let active_provider = self.active_provider_target(usage, providers)
@@ -891,7 +904,7 @@ async fn ProxyService::forward_streaming_codex_response(
         }
         match
           self.post_codex_compatible_provider_stream(
-            provider, provider_endpoint, provider_request,
+            provider, provider_endpoint, provider_request, usage,
           ) {
           Ok((client, response)) => (client, response, use_chat_bridge)
           Err(error) => {
@@ -933,6 +946,16 @@ async fn ProxyService::forward_streaming_codex_response(
         }
       }
       _ => {
+        guard active_provider is Some(provider) &&
+          provider.access_method() == "oauth" else {
+          usage.write_provider_selection_error(
+            self,
+            app_type,
+            NoProvidersConfigured,
+            w,
+          )
+          return
+        }
         guard auth.credentials is Some(creds) else {
           usage.record_unauthorized_with_provider(self)
           w.header().set("Content-Type", "application/json")
@@ -950,7 +973,10 @@ async fn ProxyService::forward_streaming_codex_response(
         )
         let response = client.post(
           endpoint,
-          openclaw_codex_request(app_type, outbound_request),
+          usage.note_outbound(
+            openclaw_codex_request(app_type, outbound_request),
+            "openai_responses",
+          ),
         )
         (client, response, false)
       }
@@ -989,7 +1015,7 @@ async fn ProxyService::forward_streaming_codex_response(
       w.flush()
       return
     }
-    match client.read_until("\n") {
+    match (client.read_until("\n") catch { _ => None }) {
       None => {
         client.close()
         let error_body = "{\"error\":{\"message\":\"Streaming response ended before first chunk\",\"type\":\"upstream_error\"}}"

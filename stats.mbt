@@ -287,6 +287,7 @@ priv struct UsageRequestContext {
   mut pricing_model_source : String
   mut is_streaming : Bool
   mut used_half_open_permit : Bool
+  mut attempt_settled : Bool
   mut completed : Bool
 }
 
@@ -308,6 +309,7 @@ fn UsageRequestContext::new(started_at_ms : Int32) -> UsageRequestContext {
     pricing_model_source: "response",
     is_streaming: false,
     used_half_open_permit: false,
+    attempt_settled: false,
     completed: false,
   }
 }
@@ -381,6 +383,7 @@ fn UsageRequestContext::set_active_target(
   self.provider_id = Some(provider_id)
   self.provider_name = Some(provider_name)
   self.used_half_open_permit = used_half_open_permit
+  self.attempt_settled = false
   self.cost_multiplier = cost_multiplier
   self.pricing_model_source = pricing_model_source
 }
@@ -624,6 +627,8 @@ fn TrafficStats::record_completed_request(
   let now_ms = @async.now().to_int()
   let latency_ms = max_int(now_ms - context.started_at_ms, 0)
   let model = match usage.model {
+    None if context.trace.get("reportedModel") is Some(String(reported)) &&
+      !reported.is_empty() => reported
     Some(model) if !model.is_empty() => model
     _ =>
       match context.outbound_model {
@@ -672,7 +677,9 @@ fn TrafficStats::record_completed_request(
       route=if context.trace.is_empty() {
         None
       } else {
-        Some(Json::object(context.trace.copy()))
+        let trace = context.trace.copy()
+        trace["pricingKnown"] = Json(pricing is Some(_))
+        Some(Json::object(trace))
       },
       request_id~,
       provider_id=context.provider_id.unwrap_or("unknown"),
@@ -1015,19 +1022,21 @@ fn TrafficStats::usage_logs_paginated_json(
   )
   let page = max_int(page, 0)
   let page_size = max_int(page_size, 0)
-  let rows : Array[RequestLog] = []
-  for log in self.request_logs {
+  let rows : Array[Int32] = []
+  for i, log in self.request_logs {
     if self.request_log_is_effective(log) &&
       request_log_matches_filters(log, filters) {
-      rows.push(log)
+      rows.push(i)
     }
   }
   rows.sort_by(fn(left, right) {
-    let created_order = right.created_at.compare(left.created_at)
+    let created_order = self.request_logs[right].created_at.compare(
+      self.request_logs[left].created_at,
+    )
     if created_order != 0 {
       created_order
     } else {
-      right.request_id.compare(left.request_id)
+      right.compare(left)
     }
   })
   let data : Array[Json] = []
@@ -1036,7 +1045,7 @@ fn TrafficStats::usage_logs_paginated_json(
   let end = request_log_min_int(start + page_size, total)
   if start < total {
     for i in start..<end {
-      data.push(rows[i].to_moon_request_log_detail_json())
+      data.push(self.request_logs[rows[i]].to_moon_request_log_detail_json())
     }
   }
   Json({

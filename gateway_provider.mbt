@@ -124,6 +124,16 @@ fn ProxyService::activate_first_available_provider_excluding(
     if attempted_provider_ids.contains(provider.provider_id) {
       continue
     }
+    let previous = match attempted_provider_ids.last() {
+      Some(id) => Some(id)
+      None => self.provider_router.current_provider_id(app_type)
+    }
+    if previous is Some(prior) &&
+      prior != provider.provider_id &&
+      !self.provider_router.allows_fallback(app_type, prior, provider) {
+      usage.context.trace["blockedFallback"] = Json(provider.provider_id)
+      continue
+    }
     if self.activate_provider_target(usage, app_type, provider) {
       return Some(provider)
     }
@@ -148,6 +158,7 @@ fn ProxyService::activate_provider_target(
     self.provider_router.allow_provider_request(provider.provider_id, app_type)
   }
   guard allow.allowed else { return false }
+  usage.note_provider(provider, self.provider_router)
   usage.activate_provider_target(
     app_type,
     provider.provider_id,
@@ -171,24 +182,16 @@ fn ProxyService::activate_next_provider_after_upstream_status(
   guard usage.provider_request_context() is Some(context) else { return None }
   if !attempted_provider_ids.contains(context.provider_id) {
     attempted_provider_ids.push(context.provider_id)
+    usage.note_attempt(context.provider_id, status_code)
   }
   if moon_upstream_status_retryable(status_code) {
-    self.provider_router.record_result(
-      context.provider_id,
-      app_type,
-      context.used_half_open_permit,
-      false,
-    )
+    usage.record_provider_result(self, false)
     usage.set_last_error("upstream_error")
     self.activate_first_available_provider_excluding(
       usage, app_type, providers, attempted_provider_ids,
     )
   } else {
-    self.provider_router.release_permit_neutral(
-      context.provider_id,
-      app_type,
-      context.used_half_open_permit,
-    )
+    usage.release_provider_permit_neutral(self)
     usage.set_last_error("upstream_error")
     None
   }
@@ -416,6 +419,9 @@ async fn ProxyService::handle_gemini(
   }
   match r.method_ {
     Get => self.forward_gemini_get(usage, url, w)
+    Post if endpoint.contains(":generateContent") ||
+      endpoint.contains(":streamGenerateContent") =>
+      self.forward_gemini_generation(usage, url, request_json, w)
     Post => self.forward_gemini_post(usage, url, request_json, w)
     _ => {
       usage.record_bad_request_with_provider(self)
@@ -532,9 +538,22 @@ async fn ProxyService::post_codex_compatible_provider_json(
   provider : ProviderRouteTarget,
   endpoint : String,
   request : Json,
+  usage~ : UsageRequest? = None,
 ) -> Result[(@http.Response, String), String] {
   let _ = self
   let request = google_compatible_provider_request(provider, request)
+  if usage is Some(u) {
+    ignore(
+      u.note_outbound(
+        request,
+        if provider.codex_uses_chat_completions() {
+          "openai_chat"
+        } else {
+          "openai_responses"
+        },
+      ),
+    )
+  }
   let base_url = provider.base_url.unwrap()
   let api_key = provider.api_key.unwrap()
   let url = codex_compatible_provider_url(base_url, endpoint)
@@ -584,9 +603,20 @@ async fn ProxyService::post_codex_compatible_provider_stream(
   provider : ProviderRouteTarget,
   endpoint : String,
   request : Json,
+  usage : UsageRequest,
 ) -> Result[(@http.Client, @http.Response), String] {
   let _ = self
   let request = google_compatible_provider_request(provider, request)
+  ignore(
+    usage.note_outbound(
+      request,
+      if provider.codex_uses_chat_completions() {
+        "openai_chat"
+      } else {
+        "openai_responses"
+      },
+    ),
+  )
   let base_url = provider.base_url.unwrap()
   let api_key = provider.api_key.unwrap()
   let url = codex_compatible_provider_url(base_url, endpoint)

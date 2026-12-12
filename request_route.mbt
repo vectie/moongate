@@ -1,0 +1,174 @@
+///|
+async fn ProxyService::request_candidates(
+  self : ProxyService,
+  usage : UsageRequest,
+  app : String,
+  w : @httpx.ResponseWriter,
+) -> Array[ProviderRouteTarget]? {
+  let selection = self.provider_router.provider_chain_after_activation(
+    app,
+    usage.current_provider_id(),
+  )
+  if selection.error is Some(reason) {
+    usage.write_provider_selection_error(self, app, reason, w)
+    return None
+  }
+  guard usage.current_provider_id() is Some(_) else {
+    usage.write_provider_selection_error(self, app, NoProviderCapacity, w)
+    return None
+  }
+  Some(selection.providers)
+}
+
+///|
+// Only copy the routing facts we can explain. Never persist arbitrary request
+// fields, raw headers, tool arguments or credential material in this projection.
+fn request_reasoning(request : Json) -> String? {
+  let value = match request {
+    { "reasoning_effort": String(effort), .. }
+    | { "reasoning": { "effort": String(effort), .. }, .. } => effort
+    _ => return None
+  }
+  if ["none", "minimal", "low", "medium", "high", "xhigh"].contains(value) {
+    Some(value)
+  } else {
+    None
+  }
+}
+
+///|
+fn request_workload(body : Json) -> String {
+  // Only the current turn matters. Replaying older tool messages as context
+  // must not mark every subsequent user turn as a tool result.
+  let messages = match body {
+    { "messages": Array(rows), .. }
+    | { "input": Array(rows), .. }
+    | { "contents": Array(rows), .. } => rows
+    _ => []
+  }
+  let result = match messages.last() {
+    Some({ "role": "tool", .. })
+    | Some(
+      { "type": String("function_call_output" | "custom_tool_call_output"), .. },
+    ) => true
+    Some({ "content": Array(items), .. })
+    | Some({ "parts": Array(items), .. }) =>
+      items.any(item => {
+        item is { "type": "tool_result", .. } ||
+        item is { "functionResponse": Object(_), .. }
+      })
+    _ => false
+  }
+  if result {
+    return "tool_result"
+  }
+  if body is { "tools": Array([_, ..]), .. } {
+    "tools"
+  } else {
+    "chat"
+  }
+}
+
+///|
+fn UsageRequest::note_input(self : UsageRequest, json : Json) -> Unit {
+  self.context.trace["workload"] = Json(request_workload(json))
+  self.context.trace["requestedEffort"] = optional_string_json(
+    request_reasoning(json),
+  )
+  self.context.trace["explicitModel"] = Json(json is { "model": String(_), .. })
+}
+
+///|
+fn ProviderRouteTarget::access_method(self : ProviderRouteTarget) -> String {
+  match self.provider_type {
+    Some("codex_oauth") => "oauth"
+    Some("acp" | "acp_text") => "acp"
+    _ => "api"
+  }
+}
+
+///|
+fn UsageRequest::note_provider(
+  self : UsageRequest,
+  provider : ProviderRouteTarget,
+  router : ProviderRouter,
+) -> Unit {
+  let trace = self.context.trace
+  trace["access"] = Json(provider.access_method())
+  trace["defaultModel"] = optional_string_json(
+    match provider.model_mapping {
+      Some(mapping) => mapping.default_model
+      None => None
+    },
+  )
+  trace["selectedProvider"] = optional_string_json(
+    router.current_provider_id(provider.app_type),
+  )
+  trace["reason"] = Json(
+    if trace.contains("attempts") {
+      "failover"
+    } else if router.active_routing_policies.contains(provider.app_type) {
+      "policy"
+    } else if router.auto_failover_enabled_for_app(provider.app_type) {
+      "queue"
+    } else {
+      "selected"
+    },
+  )
+}
+
+///|
+fn UsageRequest::note_outbound(
+  self : UsageRequest,
+  body : Json,
+  format : String,
+) -> Json {
+  let context = self.context
+  if json_string_field(body, "model") is Some(model) {
+    context.outbound_model = Some(model)
+  }
+  context.trace["format"] = Json(format)
+  context.trace["sentModel"] = optional_string_json(context.outbound_model)
+  context.trace["sentEffort"] = optional_string_json(request_reasoning(body))
+  body
+}
+
+///|
+fn UsageRequest::note_attempt(
+  self : UsageRequest,
+  provider_id : String,
+  code : Int32,
+) -> Unit {
+  let trace = self.context.trace
+  let attempts = match trace.get("attempts") {
+    Some(Array(attempts)) => attempts
+    _ => []
+  }
+  attempts.push({
+    "providerId": provider_id,
+    "status": code,
+    "access": trace.get("access").unwrap_or(Json::null()),
+    "model": optional_string_json(self.context.outbound_model),
+  })
+  trace["attempts"] = Json::array(attempts)
+}
+
+///|
+// The existing, explicitly enabled and ordered failover queue is the consent
+// boundary. An auth failure or unusable candidate never implies permission
+// to use a different billing path outside that queue.
+fn ProviderRouter::allows_fallback(
+  self : ProviderRouter,
+  app : String,
+  prior : String,
+  next : ProviderRouteTarget,
+) -> Bool {
+  guard self.provider_by_id(app, prior) is Some(previous) else { return false }
+  if previous.access_method() == next.access_method() {
+    return true
+  }
+  let queue = self.failover_queues.get(app).unwrap_or([])
+  self.auto_failover_enabled_for_app(app) &&
+  queue.contains(prior) &&
+  queue.contains(next.provider_id)
+}

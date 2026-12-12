@@ -45,6 +45,7 @@ async fn ProxyService::handle_messages(
       return
     }
     Ok(json) => {
+      usage.note_input(json)
       let client_format = moon_client_format_for_request(
         r.path.to_owned(),
         Some(json),
@@ -238,6 +239,7 @@ async fn ProxyService::forward_non_streaming_claude_compatible_request(
     api_format,
     session_id,
   )
+  ignore(usage.note_outbound(outbound, api_format))
   match
     self.post_claude_compatible_provider_json(
       provider,
@@ -1442,6 +1444,15 @@ async fn ProxyService::handle_non_streaming_request(
     }
     _ => ()
   }
+  guard active_provider is Some(provider) && provider.access_method() == "oauth" else {
+    usage.write_provider_selection_error(
+      self,
+      app_type,
+      NoProvidersConfigured,
+      w,
+    )
+    return
+  }
   guard auth.credentials is Some(creds) else {
     usage.record_unauthorized_with_provider(self)
     w.header().set("Content-Type", "application/json")
@@ -1451,7 +1462,10 @@ async fn ProxyService::handle_non_streaming_request(
     return
   }
   let codex_input = convert_anthropic_to_codex(request, model)
-  let codex_request = build_codex_request(codex_input, model, false)
+  let codex_request = usage.note_outbound(
+    build_codex_request(codex_input, model, false),
+    "openai_responses",
+  )
   logger.debug("Sending request to Codex API")
   let client = @http.Client::Client(
     "https://chatgpt.com",
@@ -1589,6 +1603,7 @@ async fn ProxyService::forward_streaming_claude_compatible_request(
     api_format,
     session_id,
   )
+  ignore(usage.note_outbound(outbound, api_format))
   let base_url = provider.base_url.unwrap()
   let api_key = provider.api_key.unwrap()
   let url = claude_compatible_provider_url(
@@ -1967,6 +1982,15 @@ async fn ProxyService::handle_streaming_request(
     }
     _ => ()
   }
+  guard active_provider is Some(provider) && provider.access_method() == "oauth" else {
+    usage.write_provider_selection_error(
+      self,
+      app_type,
+      NoProvidersConfigured,
+      w,
+    )
+    return
+  }
   guard auth.credentials is Some(creds) else {
     usage.record_unauthorized_with_provider(self)
     w.header().set("Content-Type", "application/json")
@@ -1976,7 +2000,10 @@ async fn ProxyService::handle_streaming_request(
     return
   }
   let codex_input = convert_anthropic_to_codex(request, model)
-  let codex_request = build_codex_request(codex_input, model, true)
+  let codex_request = usage.note_outbound(
+    build_codex_request(codex_input, model, true),
+    "openai_responses",
+  )
   logger.debug("Sending streaming request to Codex API")
   let client = @http.Client::Client(
     "https://chatgpt.com",

@@ -90,7 +90,7 @@ fn ModelProgress::observe(
       if model_text(obj, "delta") {
         self.has_text = true
       }
-    "response.output_item.done" | "response.output_item.added" =>
+    "response.output_item.done" =>
       if obj.get("item")
         is Some({ "type": String("function_call" | "custom_tool_call"), .. }) {
         self.has_tool = true
@@ -127,12 +127,23 @@ fn ModelProgress::observe(
             if model_text(delta, "content") || model_text(delta, "refusal") {
               self.has_text = true
             }
-            if delta.get("tool_calls") is Some(Array([_, ..])) ||
-              delta.get("function_call") is Some(Object(_)) {
+            if (
+                delta.get("tool_calls") is Some(Array(calls)) &&
+                calls.any(call => {
+                  call is { "function": { "name": String(name), .. }, .. } &&
+                  !name.is_empty()
+                })
+              ) ||
+              (
+                delta.get("function_call") is Some(Object(call)) &&
+                model_text(call, "name")
+              ) {
               self.has_tool = true
             }
           }
           match fields.get("finish_reason") {
+            Some(String("tool_calls" | "function_call")) if !self.has_tool =>
+              self.outcome = Incomplete
             Some(String("stop" | "tool_calls" | "function_call")) =>
               self.complete()
             Some(String("error")) => self.outcome = UpstreamFailure

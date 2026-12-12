@@ -40,6 +40,13 @@ async fn ProxyService::forward_model_stream(
   let progress = usage.context.progress
   let id = generate_chat_completion_id()
   let created = @os.unix_seconds()
+  let chat : ResponsesChatStream = {
+    id,
+    model,
+    created,
+    sent_text: false,
+    tool_count: 0,
+  }
   let bridge = if chat_source && !chat_target {
     Some(
       ChatToCodexResponsesStreamState::new_with_context(
@@ -77,6 +84,14 @@ async fn ProxyService::forward_model_stream(
         if !data.is_empty() {
           let parsed = @json.parse(data) catch { _ => Json::null() }
           progress.observe(parsed, usage.context.started_at_ms)
+          if !usage.context.trace.contains("reportedModel") {
+            match parsed {
+              { "model": String(id), .. }
+              | { "response": { "model": String(id), .. }, .. } =>
+                usage.context.trace["reportedModel"] = Json(id)
+              _ => ()
+            }
+          }
           if chat_source {
             if parsed is { "usage": Object(_), .. } {
               tokens = token_usage_from_openai_response(parsed)
@@ -101,14 +116,12 @@ async fn ProxyService::forward_model_stream(
             bytes += data.length()
             w.flush()
           } else if chat_target {
-            if codex_stream_event_to_openai_chat_chunk(
-                parsed, id, model, created,
-              )
-              is Some(chunk) {
-              let payload = chunk.stringify()
-              w.write("data: \{payload}\n\n")
-              bytes += payload.length()
-              w.flush()
+            bytes += chat.forward(parsed, w)
+            if progress.outcome is (Completed | ToolCall) &&
+              !chat.sent_text &&
+              chat.tool_count == 0 {
+              progress.outcome = Incomplete
+              break
             }
           } else {
             bytes += write_codex_response_sse_event(w, parsed)

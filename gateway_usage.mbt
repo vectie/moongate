@@ -129,6 +129,9 @@ fn UsageRequest::activate_provider_target(
 fn UsageRequest::provider_request_context(
   self : UsageRequest,
 ) -> ProviderUsageContext? {
+  if self.context.attempt_settled {
+    return None
+  }
   guard self.context.app_type is Some(app_type) else { return None }
   guard self.context.provider_id is Some(provider_id) else { return None }
   Some({
@@ -401,6 +404,7 @@ fn UsageRequest::record_provider_result(
   success : Bool,
 ) -> Unit {
   guard self.provider_request_context() is Some(context) else { return }
+  self.context.attempt_settled = true
   proxy.provider_router.record_result(
     context.provider_id,
     context.app_type,
@@ -415,6 +419,7 @@ fn UsageRequest::release_provider_permit_neutral(
   proxy : ProxyService,
 ) -> Unit {
   guard self.provider_request_context() is Some(context) else { return }
+  self.context.attempt_settled = true
   proxy.provider_router.release_permit_neutral(
     context.provider_id,
     context.app_type,
@@ -574,6 +579,12 @@ async fn UsageRequest::write_provider_selection_error(
   error : ProviderSelectionError,
   w : @httpx.ResponseWriter,
 ) -> Unit {
+  self.context.trace["selectionError"] = Json(
+    provider_selection_error_code(error),
+  )
+  self.context.trace["selectedProvider"] = optional_string_json(
+    proxy.provider_router.current_provider_id(app_type),
+  )
   let status_code = provider_selection_error_status(error)
   let body = provider_selection_error_json(error, app_type).stringify()
   self.record_upstream_error_status_with_provider(
@@ -817,6 +828,18 @@ async fn UsageService::handle_usage_logs(
   w.write_header(@status.Ok)
   let body = proxy_json_body(r)
   let filters = usage_request_log_filters_from_request(r.path, body)
+  if usage_string_from_request(r.path, body, "view") == Some("activity") {
+    w.write(
+      self.stats
+      .route_activity(
+        filters.app_type.unwrap_or("openclaw"),
+        usage_string_from_request(r.path, body, "providerId").unwrap_or(""),
+      )
+      .stringify(),
+    )
+    w.flush()
+    return
+  }
   w.write(
     self
     .usage_logs_json(
