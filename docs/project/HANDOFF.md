@@ -1,5 +1,22 @@
 # MoonGate project handoff
 
+## Route consistency — 2026-12-12
+
+[Implementation and verification](ROUTE_CONSISTENCY_2026-12-12.md) supersedes
+the findings immediately below. Keep one stats instance per gateway. Import,
+backfill and local period changes invalidate budget calculations; evicting an
+individual log must not. Coverage belongs in each aggregate, not just totals.
+
+Do not use the transport ID as a database ID. A usage deduplication key can
+replace the stored ID. Progress carries only a phase; resolve the correlation
+key to retained details on the protected read path. A successful later
+request should not replace the inspection selected by a MoonDesk deep link.
+
+The loopback UI fixture must return complete OpenAI chunks (including an ID,
+creation time, model and choice index). A browser can show a valid-looking
+stream even when MoonClaw cannot decode it. After bulk snapshot updates,
+inspect the diff: nested JSON updates have landed in adjacent assertions.
+
 ## Post-refactor review — 2026-12-12
 
 See [reproduction cases and priorities](MOONGATE_NEXT_2026-12-12.md) at

@@ -62,6 +62,16 @@ function parseCsv(csv) {
   return rows;
 }
 
+test("estimated coverage survives grouping and missing usage never looks free", () => {
+  const h = harness();
+  for (const count of ["totalRequests","requestCount"]) {
+    const estimate = n => h.run('estimateSummary({' + count + ':5, estimatedRequests:' + n + ', totalCost:"0.000000"})');
+    assert.equal(estimate(0), "Unavailable");
+    assert.match(estimate(2), /\(2\/5\)/);
+    assert.equal(estimate(5), h.run('money("0.000000")'));
+  }
+});
+
 test("request diagnosis uses only route evidence and never claims subscription or missing spend", () => {
   const h = harness();
   const row = {requestId:"r", statusCode:200, errorMessage:"upstream_error", providerName:"<local>",
@@ -69,14 +79,19 @@ test("request diagnosis uses only route evidence and never claims subscription o
     route:{workload:"tools", access:"oauth", format:"openai_responses", requestedEffort:"none",
       sentEffort:"high", explicitModel:true, defaultModel:"default", sentModel:"forwarded", reportedModel:"reported",
       usageReported:true, pricingKnown:true, outcome:"upstream_error", firstEventMs:2, raw:"DO-NOT-DISPLAY"}};
-  row.route.attempts = [{providerId:"A",access:"api",status:429, raw:"DO-NOT-DISPLAY"}];
+  row.providerId = "B";
+  row.route.roundKey = "DO-NOT-DISPLAY";
+  row.route.attempts = [
+    {providerId:"A",access:"api",billing:"plan",status:429, raw:"DO-NOT-DISPLAY"},
+    {providerId:"B",access:"oauth",status:503},
+  ];
   const fields = h.run("requestSafeFields(" + JSON.stringify(row) + ")");
   const saved = h.run("serializeRequestReview(" + JSON.stringify([{id:"r",fields,observedAt:new Date().toISOString(),page:0,query:""}]) + ",{summary:'',notes:[]})");
   assert.equal(JSON.parse(saved).schema, "moongate.request-review.v3");
   const reopened = h.run("parseRequestReview(" + JSON.stringify(saved) + ")");
   const facts = Object.fromEntries(reopened.observations[0].fields);
   assert.equal(facts["Model outcome"], "upstream_error");
-  assert.equal(facts["Previous attempts"], "A api 429");
+  assert.equal(facts["Previous attempts"], "A api plan 429");
   assert.equal(facts.Stage, "stream");
   assert.doesNotMatch(saved,/DO-NOT-DISPLAY/);
   const markup = h.run("requestDetailMarkup(" + JSON.stringify(row) + ")");

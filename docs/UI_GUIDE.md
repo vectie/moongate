@@ -37,6 +37,29 @@ scenarios** to compare the most recent results. Nothing on this page calls a mod
 - **Stop Routing** stops that request path without closing the UI.
 - **View Usage** opens MoonGate's human-readable Usage page. It never opens raw monitoring text.
 
+### Budgets and waiting
+
+In **Providers → Advanced provider options**, select the billing source if
+known. This is your classification, not evidence of a subscription debit.
+Daily and monthly limits use local calendar time and known USD estimates.
+Leave a field blank to clear it. **Warn only** keeps the route eligible;
+**Stop new requests** excludes it once recorded spend reaches the threshold.
+Existing limits without a mode keep their policy-only behavior until changed.
+Concurrent requests can finish after the threshold. Missing prices, incomplete
+usage and plans cannot be enforced as if MoonGate were your billing service.
+Usage fractions such as (2/5) mean that two of five requests could be estimated.
+
+Check the billing source before adding a backup. **Overview** distinguishes
+the configured route from the provider that actually answered. A switch can
+leave an unresolved warning for the first provider. Changing its account,
+endpoint or model mapping makes older results history, not proof of recovery.
+
+With updated MoonClaw and MoonDesk, a slow local call shows progress next to
+Stop. **View in MoonGate** opens that call, even if another one finished more
+recently. Forwarding means the gateway started sending output; it does not
+measure when the screen painted. No matching request is not proof of queuing.
+After the retained detail expires, the link cannot reconstruct it.
+
 ### Apps → Manual setup
 
 Use Manual Connect only when App Bindings says **Manual setup**, or when another AI app asks for a **Base URL**, **API address**, or **environment variables**. Pick the API format named by the app and copy its value.

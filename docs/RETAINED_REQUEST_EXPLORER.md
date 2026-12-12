@@ -218,7 +218,19 @@ provider charges.
 
 ### Version 1 contract and limits
 
-An unannotated UTF-8 JSON envelope uses `schema: "moongate.request-review.v1"`, a fixed
+If route evidence is present, **Save review JSON** writes
+`moongate.request-review.v3`. It carries the v2 annotations and adds model
+outcome, stage, selected provider, previous attempts (provider, access,
+billing source and status), final access and billing source, forwarded and
+reported models, and first-event time. A stream may fail after HTTP 200.
+A previous provider's 429 and a successful fallback describe one request,
+not two. An unavailable estimate means the necessary usage or pricing
+evidence was missing or the route was not metered; it does not mean free.
+CSV and the readable report use the same allowlist. The correlation key,
+configuration revision and raw upstream errors are not exported. Older v1/v2
+observations open with new fields unavailable; no outcome is inferred from HTTP.
+
+Without route evidence, an unannotated UTF-8 JSON envelope uses `schema: "moongate.request-review.v1"`, a fixed
 scope disclaimer, `observations`, and `comparison`. Each observation contains
 only `id`, `observedAt`, zero-based `page`, `query`, and the complete ordered
 `fields` list of 19 `[label, displayed string]` pairs from the existing detail
@@ -329,7 +341,7 @@ section. The report does not recalculate aggregate usage or fetch newer records.
 ### Review-file versions and bounds
 
 A file without any nonempty annotation keeps the existing
-`moongate.request-review.v1` format. Annotated files use
+`moongate.request-review.v1` format. Annotated files without route evidence use
 `moongate.request-review.v2`, with the same scope, observations and comparison,
 plus `annotations: { summary, notes: [{ requestId, text }] }`. Each note refers to
 one contained exact request ID; IDs must be unique within notes. The summary is
@@ -511,7 +523,7 @@ collection resets search, subset choices and summary inclusion. Clearing the
 summary resets its inclusion checkbox. Selection/search are in-tab controls and
 are not persisted in either review-file format.
 
-Subset files use the existing v1/v2 review format and its fixed “Selected
+Subset files use the same v1/v2/v3 selection rules and its fixed “Selected
 observations only; not complete history, current gateway evidence, or a billing
 statement” scope. Exact IDs, allowlisted metadata, original capture times, source
 pages and query descriptions are copied unchanged. Only selected-ID notes are
