@@ -1,5 +1,20 @@
 # MoonGate project handoff
 
+## Reversible automatic backup — 2026-12-12
+
+[Reproduction, fixes and two-window acceptance](ROUTE_LIFECYCLE_2026-12-12.md).
+The two HTTP switches now share one mutation. Queue order and breaker resets
+must not rewrite the selected provider. Test off → on → off through both
+HTTP paths with a different queue head. Read back the shared binding and
+the upstream model, not just the 200. The opt-in fixture's companion at
+`http://127.0.0.1:15734/client` reads the temporary MoonDesk manifest.
+
+Async tests run concurrently: use `with_binding_workspace` for tests that
+replace the process-wide workspace root. Separate temporary directories
+alone do not isolate that variable. Distinguish an entirely disallowed
+candidate list from capacity exhaustion, and use distinct forwarded and
+reported model names when testing request search.
+
 ## Routing intent — 2026-12-12
 
 [Reproductions, implementation and verification](ROUTE_INTENT_2026-12-12.md).

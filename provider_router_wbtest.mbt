@@ -690,7 +690,7 @@ test "provider router moongate auto failover enable seeds empty queue" {
 }
 
 ///|
-test "provider router moongate auto failover command switches to p1" {
+test "queue priority affects dispatch but never replaces the default" {
   let router = ProviderRouter::new()
   router.upsert_provider(
     ProviderRouteTarget::new(
@@ -714,9 +714,10 @@ test "provider router moongate auto failover command switches to p1" {
     ]),
   )
   router.set_failover_queue("codex", ["current", "p1"])
-  assert_true(router.set_auto_failover_from_command("codex", true))
+  assert_true(router.set_auto_failover_checked("codex", true))
   assert_true(router.auto_failover_enabled_for_app("codex"))
-  assert_eq(router.current_provider_id("codex"), Some("p1"))
+  assert_eq(router.current_provider_id("codex"), Some("current"))
+  assert_eq(router.select_providers("codex").providers[0].provider_id, "p1")
 }
 
 ///|
@@ -731,14 +732,14 @@ test "provider router moongate auto failover command rolls back auto added offic
     ),
   )
   router.set_current_provider("codex", "official")
-  assert_false(router.set_auto_failover_from_command("codex", true))
+  assert_false(router.set_auto_failover_checked("codex", true))
   assert_false(router.auto_failover_enabled_for_app("codex"))
   assert_eq(router.current_provider_id("codex"), Some("official"))
   json_inspect(router.failover_queue_json("codex"), content=[])
 }
 
 ///|
-test "provider router moongate reset switches back to recovered higher priority provider" {
+test "reset restores availability without changing the default" {
   let router = ProviderRouter::new()
   router.upsert_provider(
     ProviderRouteTarget::new(
@@ -758,15 +759,11 @@ test "provider router moongate reset switches back to recovered higher priority 
   router.set_current_provider("claude", "p2")
   router.set_auto_failover("claude", true)
   router.record_result("p1", "claude", false, false, now_ms=1000)
-  assert_true(
-    router.reset_provider_breaker_and_restore(
-      "p1",
-      "claude",
-      app_enabled=true,
-      proxy_running=true,
-    ),
-  )
-  assert_eq(router.current_provider_id("claude"), Some("p1"))
+  router.reset_provider_breaker("p1", "claude")
+  assert_eq(router.current_provider_id("claude"), Some("p2"))
+  assert_eq(router.select_providers("claude").providers[0].provider_id, "p1")
+  router.set_auto_failover("claude", false)
+  assert_eq(router.select_providers("claude").providers[0].provider_id, "p2")
   guard router.get_circuit_breaker_stats("p1", "claude") is Some(stats) else {
     fail("expected reset breaker stats")
   }
@@ -774,64 +771,23 @@ test "provider router moongate reset switches back to recovered higher priority 
 }
 
 ///|
-test "provider router moongate reset does not switch without takeover auto failover and priority" {
+test "a new explicit choice while using a queue survives disabling backup" {
   let router = ProviderRouter::new()
-  router.upsert_provider(
-    ProviderRouteTarget::new(
-      app_type="codex",
-      provider_id="p1",
-      provider_name="Primary",
-    ),
-  )
-  router.upsert_provider(
-    ProviderRouteTarget::new(
-      app_type="codex",
-      provider_id="p2",
-      provider_name="Fallback",
-    ),
-  )
-  router.set_failover_queue("codex", ["p1", "p2"])
-  router.set_current_provider("codex", "p2")
-  assert_false(
-    router.reset_provider_breaker_and_restore(
-      "p1",
-      "codex",
-      app_enabled=true,
-      proxy_running=true,
-    ),
-  )
-  assert_eq(router.current_provider_id("codex"), Some("p2"))
-
-  router.set_auto_failover("codex", true)
-  assert_false(
-    router.reset_provider_breaker_and_restore(
-      "p1",
-      "codex",
-      app_enabled=false,
-      proxy_running=true,
-    ),
-  )
-  assert_eq(router.current_provider_id("codex"), Some("p2"))
-
-  assert_false(
-    router.reset_provider_breaker_and_restore(
-      "p1",
-      "codex",
-      app_enabled=true,
-      proxy_running=false,
-    ),
-  )
-  assert_eq(router.current_provider_id("codex"), Some("p2"))
-
-  assert_false(
-    router.reset_provider_breaker_and_restore(
-      "p2",
-      "codex",
-      app_enabled=true,
-      proxy_running=true,
-    ),
-  )
-  assert_eq(router.current_provider_id("codex"), Some("p2"))
+  for id in ["a", "b", "c"] {
+    router.upsert_provider(
+      ProviderRouteTarget::new(
+        app_type="openclaw",
+        provider_id=id,
+        provider_name=id,
+      ),
+    )
+  }
+  router.set_current_provider("openclaw", "b")
+  router.set_failover_queue("openclaw", ["a", "b", "c"])
+  assert_true(router.set_auto_failover_checked("openclaw", true))
+  router.set_current_provider("openclaw", "c")
+  assert_true(router.set_auto_failover_checked("openclaw", false))
+  assert_eq(router.select_providers("openclaw").providers[0].provider_id, "c")
 }
 
 ///|

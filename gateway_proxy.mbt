@@ -734,7 +734,8 @@ async fn ProxyService::apply_app_config_request(
   }
   match proxy_bool_request(r.path, config, "autoFailoverEnabled") {
     Some(enabled) =>
-      if !self.provider_router.set_auto_failover_checked(app_type, enabled) {
+      if !self.can_set_auto_failover(app_type, enabled) ||
+        !self.provider_router.set_auto_failover_checked(app_type, enabled) {
         return None
       }
     None => ()
@@ -901,13 +902,7 @@ async fn ProxyService::handle_proxy_reset_circuit_breaker(
     write_usage_bad_request(w, "missing_provider_id_or_app_type")
     return
   }
-  let app_enabled = self.app_enabled_for_app(query.app_type)
-  let _switched = self.provider_router.reset_provider_breaker_and_restore(
-    query.provider_id,
-    query.app_type,
-    app_enabled~,
-    proxy_running=self.proxy_enabled,
-  )
+  self.provider_router.reset_provider_breaker(query.provider_id, query.app_type)
   write_usage_json(w, moon_unit_success_json())
 }
 
@@ -992,10 +987,22 @@ async fn ProxyService::handle_proxy_auto_failover_enabled(
     write_usage_bad_request(w, "missing_app_type")
     return
   }
-  write_usage_json(
-    w,
-    Json::boolean(self.provider_router.auto_failover_enabled_for_app(app_type)),
-  )
+  let router = self.provider_router
+  let enabled = router.auto_failover_enabled_for_app(app_type)
+  if proxy_bool_request(r.path, body, "preview") == Some(true) {
+    let next = match router.current_provider_id(app_type) {
+      Some(id) => {
+        // An empty queue is seeded from the current provider on enable.
+        let queued = enabled ||
+          !router.failover_queues.get(app_type).unwrap_or([]).is_empty()
+        router.next_route(app_type, id, auto=queued)
+      }
+      None => Json::null()
+    }
+    write_usage_json(w, { "enabled": enabled, "next": next })
+  } else {
+    write_usage_json(w, Json::boolean(enabled))
+  }
 }
 
 ///|
@@ -1017,7 +1024,16 @@ async fn ProxyService::handle_proxy_set_auto_failover_enabled(
     write_usage_bad_request(w, "auto_failover_requires_proxy_takeover")
     return
   }
-  if !self.provider_router.set_auto_failover_from_command(app_type, enabled) {
+  if !enabled &&
+    usage_string_from_request(r.path, body, "expectedProviderId") is Some(id) {
+    let router = self.provider_router
+    guard router.current_provider_id(app_type) == Some(id) &&
+      router.next_route(app_type, id) is { "direct": Object(_), .. } else {
+      write_usage_bad_request(w, "route_changed")
+      return
+    }
+  }
+  if !self.provider_router.set_auto_failover_checked(app_type, enabled) {
     write_usage_bad_request(w, "auto_failover_unavailable")
     return
   }

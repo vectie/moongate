@@ -193,6 +193,12 @@ function requestTime(value) {
   return Number.isNaN(date.getTime()) ? "Unavailable" : date.toISOString();
 }
 
+function localRequestTime(seconds) {
+  const date = new Date(seconds * 1000);
+  return seconds == null || Number.isNaN(date.getTime())
+    ? uiLabel("Unavailable") : date.toLocaleString(window.MoonSuiteI18n?.locale?.());
+}
+
 function requestQueryDescription(query) {
   if (!query) return "No applied query";
   const match = query.relatedProvider != null ? uiLabel("Related requests") : uiLabel("Sent to");
@@ -213,6 +219,7 @@ const localRouteErrors = new Map([
   ["moongate_provider_quota_exhausted", "Estimated limit reached"],
   ["moongate_all_providers_circuit_open", "Providers temporarily unavailable"],
   ["moongate_no_provider_capacity", "No available capacity"],
+  ["moongate_fallback_restricted", "Billing or access change not allowed"],
   ["moongate_no_providers_configured", "No eligible provider"],
 ]);
 
@@ -240,6 +247,7 @@ function requestScenario(row) {
 }
 
 function requestAdvice(row) {
+  if ((row.route?.selectionError || row.selectionError) === "moongate_fallback_restricted") return "Review the backup queue in Apps or turn off backup to use the selected provider.";
   if ((row.route?.selectionError || row.selectionError || row.reason || "").endsWith("provider_quota_exhausted")) return "Check the saved estimate limits and available backups.";
   if (row.statusCode === 429) return "Check quota and rate limits before retrying.";
   if ([401, 403].includes(row.statusCode)) return "Check the provider credentials and model access.";
@@ -356,6 +364,7 @@ function requestDetailMarkup(detail, message) {
   const local = unsentRoute(detail);
   if (local) return render([
     ["Selected provider", local.name], ["Status", requestResult(detail)],
+    ...(detail.route.blockedFallback ? [["Blocked fallback", detail.route.blockedFallback]] : []),
     ["Next step", uiLabel(requestAdvice(detail))], ["Requested model", detail.requestModel || detail.model],
   ]) + `<details><summary>${escapeHtml(uiLabel("Request metadata"))}</summary><div class="detail-grid">${render(
     fields.filter(([key]) => ["Request ID", "App", "HTTP status", "Created UTC"].includes(key))
@@ -395,6 +404,16 @@ function clearRequestSelection() {
   renderRequestDetail(null);
 }
 
+function modelMatchHint(row, visible, term) {
+  const needle = term?.toLowerCase();
+  if (!needle || visible.toLowerCase().includes(needle)) return "";
+  for (const [label, name] of [["Requested model", row.requestModel],
+      ["Reported model", row.route?.reportedModel], ["Model", row.model]]) {
+    if (name?.toLowerCase().includes(needle)) return `<small>${escapeHtml(uiLabel(label))}: ${content(name)}</small>`;
+  }
+  return "";
+}
+
 function renderLogs(data) {
   const target = $("request-log");
   if (!target) return;
@@ -406,15 +425,19 @@ function renderLogs(data) {
     const div = document.createElement("div");
     div.className = "log-item";
     const local = unsentRoute(row);
-    div.innerHTML = `<strong>${content(local?.name || requestValue(row.providerName))} · ${content(row.route?.sentModel || requestValue(row.model))}</strong>
-      <small>${escapeHtml([requestTime(row.createdAt), requestValue(row.appType), "HTTP " + requestValue(row.statusCode), requestResult(row)].join(" · "))}</small>
+    const model = row.route?.sentModel || requestValue(row.model);
+    const app = row.appType === "openclaw" ? uiLabel("Moon apps (shared)") : requestValue(row.appType);
+    div.innerHTML = `<strong>${content(local?.name || requestValue(row.providerName))} · ${content(model)}</strong>
+      ${modelMatchHint(row, model, requestQuery?.model)}
+      <small>${escapeHtml([localRequestTime(row.createdAt), app, "HTTP " + requestValue(row.statusCode), requestResult(row)].join(" · "))}</small>
       ${local ? "" : `<small>${escapeHtml([uiLabel("Estimated cost USD") + ": " + uiLabel(requestEstimate(row)), uiLabel("Duration ms") + ": " + uiLabel(requestValue(row.durationMs ?? row.latencyMs))].join(" · "))}</small>`}
       <button type="button" data-request-id="${escapeHtml(row.requestId)}">${escapeHtml(uiLabel("Details"))}</button>`;
     target.appendChild(div);
   }
   const start = data.data.length ? data.page * requestPageSize + 1 : 0;
   const end = data.data.length ? data.page * requestPageSize + data.data.length : 0;
-  text("request-page-summary", window.MoonSuiteI18n?.message("requests.page", {start, end, total:data.total, page:data.page + 1}) || `Showing ${start}–${end} of ${data.total} retained requests · Page ${data.page + 1}`);
+  const summary = window.MoonSuiteI18n?.message("requests.page", {start, end, total:data.total, page:data.page + 1}) || `Showing ${start}–${end} of ${data.total} retained requests · Page ${data.page + 1}`;
+  text("request-page-summary", summary + " · " + uiLabel("As of") + " " + localRequestTime(requestQuery?.endDate));
 }
 
 async function loadRequestExplorer() {

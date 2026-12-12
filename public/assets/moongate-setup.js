@@ -78,7 +78,7 @@ function bindingProviderOptions(row) {
 }
 
 // Both saved connections and unsaved choices use the gateway's read-only preview.
-function routePreview(next, scope, compact = false) {
+function routePreview(next, scope, compact = false, saved = false) {
   if (!next) return "";
   const label = s => escapeHtml(uiLabel(s));
   const source = p => content(p.name) + (p.model && !compact ? " · " + content(p.model) : "") +
@@ -90,8 +90,16 @@ function routePreview(next, scope, compact = false) {
   if (next.queue) {
     const link = compact ? "" : ` <button type="button" class="button-secondary" data-queue-scope="${escapeHtml(scope)}">${label("Edit order")}</button>`;
     const queue = [next.first, ...(next.backups || [])].filter(Boolean);
-    lines.push(label(next.policy ? "Baseline queue" : "Queue order") + ": " +
-      (queue.length ? queue.map(source).join(" → ") : label(localRouteErrors.get(next.error) || "No eligible provider")) + link);
+    if (queue.length) {
+      lines.push(label(next.policy ? "Baseline queue" : "Queue order") + ": " + queue.map(source).join(" → ") + link);
+    } else {
+      const targets = next.restricted?.map(p => content(p.name) + " (" + escapeHtml(billingLabel(p.billing)) + ")").join(", ");
+      lines.push(label(localRouteErrors.get(next.error) || "No eligible provider") + (targets ? ": " + targets : "") + link);
+    }
+    if (!compact && saved && !next.policy && next.direct && next.error === "moongate_fallback_restricted") {
+      const shared = scope === "openclaw" ? `<span class="shared-impact">${label("Affects MoonDesk and MoonClaw")}</span>` : "";
+      lines.push(`<button type="button" class="button-secondary" data-direct-scope="${escapeHtml(scope)}" data-provider-id="${escapeHtml(next.direct.id)}">${label("Turn off backup and use")} ${content(next.direct.name)} (${escapeHtml(billingLabel(next.direct.billing))})</button> ${shared}`);
+    }
   } else if (next.error && !next.policy) {
     lines.push(label(localRouteErrors.get(next.error) || "No eligible provider"));
   } else if (!next.policy && next.first) {
@@ -120,7 +128,7 @@ async function previewBinding(select, row) {
     if (!select.isConnected || select.value !== providerId) return;
     next = result.ok ? result.data : null;
   }
-  cell.innerHTML = routePreview(next, row.app.providerAppType || appType) || escapeHtml(uiLabel("Refresh to check routing"));
+  cell.innerHTML = routePreview(next, row.app.providerAppType || appType, false, unchanged) || escapeHtml(uiLabel("Refresh to check routing"));
   lock(unchanged || !next || bindingBusy.has(appType));
 }
 
@@ -364,7 +372,11 @@ function bindingSummary(row) {
   const drift = binding.bindingState === "stale" && binding.configuredUrl !== binding.expectedUrl
     ? `<small>${escapeHtml(uiLabel("Actual address"))}: ${content(binding.configuredUrl || uiLabel("Unknown"))}</small>
        <small>${escapeHtml(uiLabel("Expected address"))}: ${content(binding.expectedUrl || uiLabel("Unknown"))}</small>` : "";
-  return `<span class="state ${state.tone}">${escapeHtml(uiLabel(state.label))}</span>${name}${drift}`;
+  const models = binding.modelDrift;
+  const mismatch = models && binding.bindingState === "stale"
+    ? `<small>${escapeHtml(uiLabel("App model"))}: ${content(models.configured)}</small>
+       <small>${escapeHtml(uiLabel("Gateway model"))}: ${content(models.expected)}</small>` : "";
+  return `<span class="state ${state.tone}">${escapeHtml(uiLabel(state.label))}</span>${name}${drift}${mismatch}`;
 }
 
 function sharedBindingDetails(group) {
@@ -380,7 +392,8 @@ function sharedBindingDetails(group) {
 }
 
 function renderBindingRows(rows) {
-  const selections = new Map(Array.from(document.querySelectorAll('[data-binding-provider]')).map(el => [el.dataset.bindingProvider, el.value]));
+  const selections = new Map(Array.from(document.querySelectorAll('[data-binding-provider]'))
+    .filter(el => !el.selectedOptions[0]?.defaultSelected).map(el => [el.dataset.bindingProvider, el.value]));
   bindingRows = rows.slice().sort((left, right) => {
     const byPriority = Number(left.app.priority ?? 100) - Number(right.app.priority ?? 100);
     if (byPriority !== 0) return byPriority;

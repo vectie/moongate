@@ -1819,8 +1819,7 @@ fn request_log_matches_filters(
     _ => ()
   }
   match filters.model {
-    Some(filter) if !request_log_text_contains(log.model, filter) =>
-      return false
+    Some(filter) if !log.matches_model(filter) => return false
     _ => ()
   }
   match filters.status_code {
@@ -1841,6 +1840,21 @@ fn request_log_matches_filters(
 ///|
 fn request_log_text_contains(value : String, needle : String) -> Bool {
   needle.is_empty() || value.to_lower().contains(needle.to_lower())
+}
+
+///|
+fn RequestLog::matches_model(self : RequestLog, needle : String) -> Bool {
+  let term = needle.to_lower()
+  if self.model.to_lower().contains(term) ||
+    (self.request_model is Some(name) && name.to_lower().contains(term)) {
+    return true
+  }
+  guard self.route is Some(route) else { return false }
+  (route is { "sentModel": String(name), .. } && name.to_lower().contains(term)) ||
+  (
+    route is { "reportedModel": String(name), .. } &&
+    name.to_lower().contains(term)
+  )
 }
 
 ///|

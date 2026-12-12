@@ -83,7 +83,7 @@ function setPrimaryGoalAction(label, detail, action, target, recovery = "") {
 }
 
 function routeTime(row) {
-  return new Date(row.createdAt * 1000).toLocaleString();
+  return localRequestTime(row.createdAt);
 }
 
 function renderRouteActivity(connection, activity) {
@@ -107,7 +107,7 @@ function renderRouteActivity(connection, activity) {
   const next = activity?.next;
   if (next) {
     const scope = connection?.row.app.providerAppType || connection?.row.app.id;
-    const preview = routePreview(next, scope);
+    const preview = routePreview(next, scope, false, connection?.state.wired);
     if (preview && (next.queue || next.policy || !next.error || next.error !== latest?.selectionError)) {
       lines.push("<p>" + preview + "</p>");
     }
@@ -251,6 +251,8 @@ function renderGoalCompass(state) {
     setPrimaryGoalAction("Refresh", "Could not read recent requests.", "refresh", "");
   } else if (activity?.next?.error === "moongate_provider_quota_exhausted" && !activity.next.policy && !activity.next.queue) {
     setPrimaryGoalAction("View limits", "Check the saved estimate limits and available backups.", "provider", "");
+  } else if (activity?.next?.error && !activity.next.policy && activity.next.queue) {
+    setPrimaryGoalAction("Review connection", "Route blocked", "navigate", "bindings");
   } else if (!observed) {
     setPrimaryGoalAction("Refresh", "Connected. Send a message in MoonDesk to see a request here.", "refresh", "");
   } else {
@@ -812,6 +814,14 @@ document.querySelector(".nav")?.addEventListener("click", (event) => {
 });
 
 document.addEventListener("click", (event) => {
+  const direct = event.target.closest("[data-direct-scope]");
+  if (direct) {
+    direct.disabled = true;
+    postJson(endpoints.autoFailover, {
+      appType: direct.dataset.directScope, enabled: false, expectedProviderId: direct.dataset.providerId,
+    }).then(refresh).catch(showError).finally(() => { direct.disabled = false; });
+    return;
+  }
   const queue = event.target.closest("[data-queue-scope]");
   if (queue) {
     const panel = $("failover-queue");

@@ -2,7 +2,10 @@
 
 Open Requests in the dashboard. Choose an app and time range, optionally enter
 part of a provider name or model name, and enter an exact HTTP status (100–599).
-Provider/model matching is case-insensitive. Apply starts at page one. Reset
+Provider/model matching is case-insensitive. **Model contains** checks the
+requested, forwarded, reported and stored model names once per retained row.
+This does not change the model used for accounting. **Show latest** starts at
+page one. **Reset filters**
 clears the text/app/status filters and returns to the seven-day interval.
 
 The page shows the applied query and “Showing X–Y of Z retained requests”.
@@ -12,8 +15,9 @@ recover a failed read. Changing pages or applying filters clears the selection.
 Background dashboard refresh does not interrupt reading a page or detail.
 
 Time bounds are frozen when the query is applied, including an upper bound for
-All retained history. Reload page retries the same interval; Apply refreshes the
-interval. This is offset pagination, not a transactional snapshot: retention,
+All retained history. The list shows the local cutoff beside the page count.
+**Reread this page** retries the same interval; **Show latest** refreshes it.
+This is offset pagination, not a transactional snapshot: retention,
 late imports, or corrections can shift rows. An emptied last page offers Previous
 and Reset. These records are retained request history, not all historical traffic.
 

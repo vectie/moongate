@@ -423,6 +423,7 @@ fn moongate_rabbita_resilience_panel() -> @html.Html {
               "Turn Automatic Backup On",
             ),
           ]),
+          @html.p(id="backup-preview", class="card-help", ""),
           @html.div(
             id="failover-queue",
             class="stack",

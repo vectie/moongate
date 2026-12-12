@@ -4,12 +4,69 @@
 async test "loopback upstream for provider editor qualification" {
   let server = @httpx.Server::new("127.0.0.1", 15734)
   defer server.close()
+  // The companion page exercises the app's saved model, not an extra test
+  // provider. Keep both endpoints fixed to this opt-in loopback fixture.
+  let mut workspace = ""
+  let wire : Array[String] = []
   @async.with_task_group(group => {
     group.spawn_bg(
       () => {
         server.serve((r, w) => {
           w.header().set("Content-Type", "application/json")
           let input = r.body.read_all().text()
+          if r.path == "/client" && workspace != "" {
+            let result = if moon_binding_moon_entry(workspace)
+              is Some(
+                {
+                  "baseUrl": "http://127.0.0.1:15733/openclaw/v1",
+                  "models": Array([{ "id": String(model), .. }, ..]),
+                  ..
+                },
+              ) {
+              if r.method_ == Post {
+                let before = wire.length()
+                let (response, data) = @http.post(
+                  "http://127.0.0.1:15733/openclaw/v1/chat/completions",
+                  (
+                    {
+                      "model": model,
+                      "messages": [
+                        { "role": "user", "content": "fixture-fast" },
+                      ],
+                    } : Json),
+                )
+                let sent = wire[before:].to_owned().join(", ")
+                let outcome = match @json.parse(data.text()) {
+                  {
+                    "choices": Array(
+                      [{ "message": { "content": String(text), .. }, .. }, ..],
+                    ),
+                    ..
+                  } => text
+                  { "error": { "code": String(code), .. }, .. } => code
+                  _ => "Unexpected response"
+                }
+                "HTTP \{response.code} · \{outcome} · Requested: \{model} · Received upstream: \{if sent == "" { "none" } else { sent }}"
+              } else {
+                "Connected: " + model
+              }
+            } else {
+              "Not connected"
+            }
+            w.header().set("Content-Type", "text/html; charset=utf-8")
+            w.write_header(200)
+            w.write(
+              "<!doctype html><title>MoonGate fixture client</title><form method=post><button>Send chat</button></form>",
+            )
+            w.write(@html.p(result).render_to_string())
+            w.flush()
+            return
+          }
+          if r.path.has_suffix("/chat/completions") && workspace != "" {
+            wire.push(
+              json_string_field(@json.parse(input), "model").unwrap_or("?"),
+            )
+          }
           if input.contains("\"stream\":true") {
             w.header().set("Content-Type", "text/event-stream")
             let id = generate_request_log_id()
@@ -60,6 +117,7 @@ async test "loopback upstream for provider editor qualification" {
         let old = @os.getenv("MOONSUITE_WORKSPACE_ROOT") catch { _ => None }
         defer moon_wbtest_restore_env("MOONSUITE_WORKSPACE_ROOT", old)
         @os.setenv("MOONSUITE_WORKSPACE_ROOT", root, overwrite=true)
+        workspace = root
         let desk = moon_binding_moondesk_service_path(root)
         @fsx.make_directory(
           @pathx.dirname(desk),

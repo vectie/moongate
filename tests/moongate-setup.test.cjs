@@ -65,6 +65,21 @@ function harness(fetch = async () => response({ token: "dummy-control-token" }))
   return { context, get, run: (source) => vm.runInContext(source, context) };
 }
 
+test("a blocked route offers direct recovery only for an eligible saved binding", () => {
+  const h = harness();
+  for (const file of ["moongate-usage.js","moongate-setup.js","moongate-resilience.js"]) h.run(asset(file));
+  h.context.next = {queue:true,error:"moongate_fallback_restricted",direct:{name:"<Plan>",id:"solar",billing:"plan"}};
+  const action = "routePreview(next,'openclaw',false,true)";
+  assert.match(h.run(action), /Billing or access change not allowed.*data-direct-scope="openclaw".*&lt;Plan&gt;.*MoonDesk and MoonClaw/);
+  assert.doesNotMatch(h.run("routePreview(next,'openclaw')"), /data-direct-scope/);
+  assert.doesNotMatch(h.run("routePreview(next,'openclaw',true,true)"), /data-direct-scope/);
+  h.context.next.policy = true;
+  assert.doesNotMatch(h.run(action), /data-direct-scope/);
+  h.context.next.policy = false;
+  h.context.next.direct = null;
+  assert.doesNotMatch(h.run(action), /data-direct-scope/);
+});
+
 test("binding and graph describe an ordered queue, not a failed first attempt", () => {
   const h = harness();
   h.run(asset("moongate-usage.js"));

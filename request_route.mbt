@@ -205,6 +205,7 @@ fn ProviderRouter::allows_fallback(
   app : String,
   prior : String,
   next : ProviderRouteTarget,
+  auto~ : Bool = self.auto_failover_enabled_for_app(app),
 ) -> Bool {
   guard self.provider_by_id(app, prior) is Some(previous) else { return false }
   if previous.access_method() == next.access_method() &&
@@ -212,7 +213,5 @@ fn ProviderRouter::allows_fallback(
     return true
   }
   let queue = self.failover_queues.get(app).unwrap_or([])
-  self.auto_failover_enabled_for_app(app) &&
-  queue.contains(prior) &&
-  queue.contains(next.provider_id)
+  auto && queue.contains(prior) && queue.contains(next.provider_id)
 }

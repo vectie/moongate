@@ -63,7 +63,7 @@ function renderProviderActionStack(id, rows, emptyText, action, providers) {
   if (!target) return;
   target.innerHTML = "";
   if (rows.length === 0) {
-    target.innerHTML = `<div class="row-card"><strong>${escapeHtml(emptyText)}</strong><small>Nothing to change here.</small></div>`;
+    target.innerHTML = `<div class="row-card"><strong>${escapeHtml(uiLabel(emptyText))}</strong></div>`;
     return;
   }
   for (const [index, row] of rows.entries()) {
@@ -132,6 +132,16 @@ function streamConfigPayload() {
   };
 }
 
+function backupPreview(next) {
+  if (!next) return "";
+  if (next.policy) return uiLabel("Routing policy active");
+  const source = p => p.name + " (" + billingLabel(p.billing) + ")";
+  const on = next.first ? source(next.first) : uiLabel(localRouteErrors.get(next.error) || "No eligible provider");
+  const direct = next.queue ? next.direct : next.first;
+  return uiLabel("With backup") + ": " + on + " · " + uiLabel("Without backup") + ": " +
+    (direct ? source(direct) : uiLabel("No eligible provider"));
+}
+
 async function loadResilience() {
   const generation = ++resilienceLoadGeneration;
   const appType = selectedResilienceApp();
@@ -148,7 +158,7 @@ async function loadResilience() {
   ] = await Promise.all([
     safeGetJson(endpoints.circuitConfig),
     safeGetJson(endpoints.streamCheckConfig),
-    safeGetJson(endpoint(endpoints.autoFailover, { appType })),
+    safeGetJson(endpoint(endpoints.autoFailover, { appType, preview: true })),
     safeGetJson(endpoint(endpoints.failoverQueue, { appType })),
     safeGetJson(endpoint(endpoints.availableFailover, { appType })),
   ]);
@@ -158,15 +168,17 @@ async function loadResilience() {
   if (streamConfig.ok && !streamFormDirty) fillStreamForm(streamConfig.data);
   const queueRows = queue.ok ? arrayFrom(queue.data, []) : [];
   const availableRows = available.ok ? arrayFrom(available.data, []) : [];
-  const autoState = autoFailover.ok ? stateText(autoFailover.data) : autoFailover.error;
-  resilienceAutoFailoverEnabled = autoFailover.ok && autoFailover.data === true;
+  const backup = autoFailover.ok ? autoFailover.data : null;
+  resilienceAutoFailoverEnabled = backup?.enabled === true;
   const autoButton = $("resilience-toggle-auto");
   if (autoButton) {
-    autoButton.textContent = resilienceAutoFailoverEnabled
+    autoButton.disabled = typeof backup?.enabled !== "boolean";
+    autoButton.textContent = uiLabel(resilienceAutoFailoverEnabled
       ? "Turn Automatic Backup Off"
-      : "Turn Automatic Backup On";
+      : "Turn Automatic Backup On");
   }
-  text("resilience-auto-state", autoState);
+  text("backup-preview", backupPreview(backup?.next));
+  text("resilience-auto-state", stateText(backup?.enabled));
   text("resilience-queue-count", compact(queueRows.length));
   setSetupState("resilience-circuit-status", circuitFormDirty ? "Unsaved changes" : circuitConfig.ok ? "Configured" : "Unavailable", circuitConfig.ok && !circuitFormDirty);
   setSetupState("resilience-stream-status", streamFormDirty ? "Unsaved changes" : streamConfig.ok ? "Configured" : "Unavailable", streamConfig.ok && !streamFormDirty);

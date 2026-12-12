@@ -85,9 +85,18 @@ With automatic backup off and no policy, the selected provider gets the request.
 When **Queue order** appears, the first eligible queue entry gets it, even if
 you just selected a different provider. This can use a pay-per-use account
 before a subscription. **Edit order → Move to first** changes the shared
-priority immediately. Turn automatic backup off to use the binding alone
-when no policy is active. A routing policy can instead choose by session or
+priority immediately. A routing policy can instead choose by session or
 load; the preview lists possible sources, not a promise of the next result.
+
+**Backup and failure handling → Show advanced failure controls** shows which
+provider and billing source would be used with backup on and off. Turning
+backup on, off, or resetting a circuit keeps the selected provider. If you
+choose a different provider while backup is on, that choice applies when you
+turn it off. A routing policy can still override the baseline.
+
+If **Needs repair** shows different app and gateway models after an older
+configuration change, choose the intended provider in **Apps → List** and
+select **Repair Connection**. MoonDesk and MoonClaw share this change.
 
 ### Apps → Graph
 
@@ -142,10 +151,22 @@ previous attempts and the final destination, once per request. **Sent to**
 filters by the final recorded provider name only. **Show latest** applies the
 filters up to now. **Reread this page** keeps the original interval.
 
+**Model contains** matches requested, forwarded and reported model names once
+per request. When the matching name differs from the displayed one, it appears
+under the title. **As of** is the cutoff for this view, not the last dashboard
+refresh. List and Overview times are local. Exact UTC times remain in request
+metadata and exports.
+
 **Not sent** means MoonGate stopped the request locally. It isn't an upstream
 failure. For an estimated spending limit, **Overview → View limits** opens the
 saved provider. Check the limit before making another request. **Read again**
 only fetches the original record; it never retries inference.
+
+**Billing or access change not allowed** means the available alternatives
+would cross a billing or sign-in boundary without permission. Check **Edit
+order**. When the selected provider can be used directly, **Turn off backup
+and use …** appears on Overview and Apps. It changes the route for future
+requests, without retrying the blocked message or adding a paid provider.
 
 One request is a model round, not a completed user task. **HTTP status** and
 **Model outcome** can disagree: a stream can fail after HTTP 200. **Tool call

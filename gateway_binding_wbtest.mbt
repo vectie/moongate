@@ -143,7 +143,13 @@ async test "MoonClaw binding owns only the moongate provider entry" {
 }
 
 ///|
-async test "shared binding readback distinguishes drift and interrupted takeover" {
+// The workspace environment variable is process-wide even for async tests.
+let binding_workspace_lock : @async.Mutex = @async.Mutex()
+
+///|
+async fn with_binding_workspace(run : async (String) -> Unit) -> Unit {
+  binding_workspace_lock.acquire()
+  defer binding_workspace_lock.release()
   @fsx.with_temporary_directory("gate-binding-XXXXXX", dir => {
     let root = @fs.realpath(dir)
     let old = @os.getenv("MOONSUITE_WORKSPACE_ROOT") catch { _ => None }
@@ -156,6 +162,13 @@ async test "shared binding readback distinguishes drift and interrupted takeover
       "{\"kind\":\"moondesk-moonclaw-service.v1\",\"version\":\"fixture\"}",
       create=0o600,
     )
+    run(root)
+  })
+}
+
+///|
+async test "shared binding readback distinguishes drift and interrupted takeover" {
+  with_binding_workspace(root => {
     let proxy = Gateway::new(port=0).proxy
     proxy.provider_router.upsert_provider(
       ProviderRouteTarget::new(
@@ -195,6 +208,24 @@ async test "shared binding readback distinguishes drift and interrupted takeover
         },
       )
     }
+    assert_true(
+      moon_binding_write_moondesk_provider(
+        root, "127.0.0.1", 15123, "previous-model",
+      )
+      is Ok(_),
+    )
+    assert_true(
+      proxy.app_binding_status_json("moondesk", "127.0.0.1", 15123)
+      is {
+        "bindingState": "stale",
+        "modelDrift": {
+          "configured": "previous-model",
+          "expected": "model",
+          ..
+        },
+        ..
+      },
+    )
   })
 }
 

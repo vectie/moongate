@@ -118,11 +118,13 @@ fn ProviderRouter::next_route(
   self : ProviderRouter,
   scope : String,
   id : String,
+  auto~ : Bool = self.auto_failover_enabled_for_app(scope),
 ) -> Json {
   guard self.provider_by_id(scope, id) is Some(selected) else {
     return Json::null()
   }
-  let selection = self.baseline(scope, Some(id), @async.now().to_int())
+  let now = @async.now().to_int()
+  let selection = self.baseline(scope, Some(id), now, auto~)
   let policy = self.active_routing_policies.get(scope)
   let mut prior = id
   let mut first = Json::null()
@@ -133,7 +135,7 @@ fn ProviderRouter::next_route(
       break
     }
     if prior != candidate.provider_id &&
-      !self.allows_fallback(scope, prior, candidate) {
+      !self.allows_fallback(scope, prior, candidate, auto~) {
       continue
     }
     if first == Json::null() {
@@ -149,7 +151,7 @@ fn ProviderRouter::next_route(
     for other in self.routing_pool_ids(scope) {
       if self.provider_by_id(scope, other) is Some(candidate) &&
         candidate.enabled &&
-        self.allows_fallback(scope, id, candidate) &&
+        self.allows_fallback(scope, id, candidate, auto~) &&
         !self.budget_blocks(candidate, policy=true) {
         conditional.push(candidate.preview_json())
       }
@@ -160,10 +162,22 @@ fn ProviderRouter::next_route(
     "candidates": Json::array(conditional),
     "queue": selection.branch == "queue",
     "first": first,
+    "restricted": if first == Json::null() && selection.error is None {
+      Json::array(selection.providers.map(p => p.preview_json()))
+    } else {
+      Json::null()
+    },
+    "direct": if auto &&
+      policy is None &&
+      self.baseline(scope, Some(id), now, auto=false).is_ok() {
+      selected.preview_json()
+    } else {
+      Json::null()
+    },
     "error": if first == Json::null() {
       Json(
         provider_selection_error_code(
-          selection.error.unwrap_or(NoProviderCapacity),
+          selection.error.unwrap_or(FallbackRestricted),
         ),
       )
     } else {

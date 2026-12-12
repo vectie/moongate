@@ -661,6 +661,7 @@ priv enum ProviderSelectionError {
   NoProvidersConfigured
   AllProvidersCircuitOpen
   NoProviderCapacity
+  FallbackRestricted
   ProviderQuotaExhausted
 }
 
@@ -670,6 +671,7 @@ fn ProviderSelectionError::to_string(self : ProviderSelectionError) -> String {
     NoProvidersConfigured => "no_providers_configured"
     AllProvidersCircuitOpen => "all_providers_circuit_open"
     NoProviderCapacity => "no_provider_capacity"
+    FallbackRestricted => "fallback_restricted"
     ProviderQuotaExhausted => "provider_quota_exhausted"
   }
 }
@@ -890,59 +892,26 @@ fn ProviderRouter::set_auto_failover_checked(
   app_type : String,
   enabled : Bool,
 ) -> Bool {
-  if !enabled {
-    self.auto_failover_enabled.set(app_type, false)
-    return true
-  }
-  guard self.has_configured_app(app_type) else { return false }
-  let queue = self.failover_queues.get(app_type).unwrap_or([])
-  if queue.is_empty() {
-    guard self.current_provider_ids.get(app_type) is Some(provider_id) else {
+  if enabled {
+    let queue = self.ordered_failover_queue(app_type)
+    let first = match queue {
+      [id, ..] => id
+      [] => {
+        guard self.current_provider_id(app_type) is Some(id) else {
+          return false
+        }
+        id
+      }
+    }
+    guard self.provider_by_id(app_type, first) is Some(provider) &&
+      provider.provider_type != Some("official") else {
       return false
     }
-    self.add_to_failover_queue(app_type, provider_id)
-  }
-  self.auto_failover_enabled.set(app_type, true)
-  true
-}
-
-///|
-fn ProviderRouter::set_auto_failover_from_command(
-  self : ProviderRouter,
-  app_type : String,
-  enabled : Bool,
-) -> Bool {
-  if !enabled {
-    self.auto_failover_enabled.set(app_type, false)
-    return true
-  }
-  guard self.has_configured_app(app_type) else { return false }
-  let mut auto_added_provider_id : String? = None
-  let mut queue = self.ordered_failover_queue(app_type)
-  if queue.is_empty() {
-    guard self.current_provider_ids.get(app_type) is Some(provider_id) else {
-      return false
+    if queue.is_empty() {
+      self.add_to_failover_queue(app_type, first)
     }
-    self.add_to_failover_queue(app_type, provider_id)
-    auto_added_provider_id = Some(provider_id)
-    queue = self.ordered_failover_queue(app_type)
   }
-  guard queue.length() > 0 else { return false }
-  let p1_provider_id = queue[0]
-  guard self.provider_by_id(app_type, p1_provider_id) is Some(provider) else {
-    if auto_added_provider_id is Some(provider_id) {
-      self.remove_from_failover_queue(app_type, provider_id)
-    }
-    return false
-  }
-  if provider.provider_type == Some("official") {
-    if auto_added_provider_id is Some(provider_id) {
-      self.remove_from_failover_queue(app_type, provider_id)
-    }
-    return false
-  }
-  self.current_provider_ids.set(app_type, p1_provider_id)
-  self.auto_failover_enabled.set(app_type, true)
+  self.set_auto_failover(app_type, enabled)
   true
 }
 
@@ -1840,38 +1809,6 @@ fn ProviderRouter::reset_provider_breaker(
 }
 
 ///|
-fn ProviderRouter::reset_provider_breaker_and_restore(
-  self : ProviderRouter,
-  provider_id : String,
-  app_type : String,
-  app_enabled~ : Bool,
-  proxy_running~ : Bool,
-) -> Bool {
-  self.reset_provider_breaker(provider_id, app_type)
-  if !app_enabled ||
-    !proxy_running ||
-    !self.auto_failover_enabled_for_app(app_type) {
-    return false
-  }
-  guard self.current_provider_ids.get(app_type) is Some(current_id) else {
-    return false
-  }
-  let queue = self.ordered_failover_queue(app_type)
-  guard failover_queue_index(Some(queue), provider_id) is Some(restored_order) else {
-    return false
-  }
-  guard failover_queue_index(Some(queue), current_id) is Some(current_order) else {
-    return false
-  }
-  if restored_order < current_order {
-    self.current_provider_ids.set(app_type, provider_id)
-    true
-  } else {
-    false
-  }
-}
-
-///|
 fn ProviderRouter::update_all_configs(
   self : ProviderRouter,
   config : CircuitBreakerConfig,
@@ -2248,8 +2185,8 @@ fn ProviderRouter::baseline(
   app_type : String,
   selected : String?,
   now_ms : Int32,
+  auto~ : Bool = self.auto_failover_enabled_for_app(app_type),
 ) -> ProviderSelection {
-  let auto = self.auto_failover_enabled_for_app(app_type)
   let ids = if auto {
     self.ordered_failover_queue(app_type)
   } else {
@@ -2401,19 +2338,4 @@ fn provider_router_metric_sample(
   value : Double,
 ) -> Unit {
   out.write_string("\{name}{\{labels}} \{value}\n")
-}
-
-///|
-fn failover_queue_index(queue : Array[String]?, provider_id : String) -> Int32? {
-  match queue {
-    Some(queue) => {
-      for i in 0..<queue.length() {
-        if queue[i] == provider_id {
-          return Some(i)
-        }
-      }
-      None
-    }
-    None => None
-  }
 }

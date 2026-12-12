@@ -118,6 +118,7 @@ fn ProxyService::activate_first_available_provider_excluding(
   if attempted_provider_ids.length() >= max_attempts {
     return None
   }
+  let mut only_restricted = !providers.is_empty()
   for provider in providers {
     if attempted_provider_ids.length() >= max_attempts {
       return None
@@ -135,9 +136,13 @@ fn ProxyService::activate_first_available_provider_excluding(
       usage.context.trace["blockedFallback"] = Json(provider.provider_id)
       continue
     }
+    only_restricted = false
     if self.activate_provider_target(usage, app_type, provider) {
       return Some(provider)
     }
+  }
+  if only_restricted && attempted_provider_ids.is_empty() {
+    usage.selection = { ..usage.selection, error: Some(FallbackRestricted), }
   }
   None
 }
@@ -207,18 +212,14 @@ fn provider_selection_error_status(error : ProviderSelectionError) -> Int32 {
     NoProvidersConfigured
     | AllProvidersCircuitOpen
     | NoProviderCapacity
+    | FallbackRestricted
     | ProviderQuotaExhausted => @status.ServiceUnavailable
   }
 }
 
 ///|
 fn provider_selection_error_code(error : ProviderSelectionError) -> String {
-  match error {
-    NoProvidersConfigured => "moongate_no_providers_configured"
-    AllProvidersCircuitOpen => "moongate_all_providers_circuit_open"
-    NoProviderCapacity => "moongate_no_provider_capacity"
-    ProviderQuotaExhausted => "moongate_provider_quota_exhausted"
-  }
+  "moongate_" + error.to_string()
 }
 
 ///|
@@ -233,6 +234,8 @@ fn provider_selection_error_message(
       "MoonGate local proxy has no available \{app_type} provider because all provider circuits are open"
     NoProviderCapacity =>
       "MoonGate local proxy has no available \{app_type} provider capacity"
+    FallbackRestricted =>
+      "No eligible \{app_type} fallback is authorized for this billing source or access method"
     ProviderQuotaExhausted =>
       "MoonGate local proxy has no \{app_type} provider with remaining configured quota"
   }

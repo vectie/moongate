@@ -169,8 +169,181 @@ async test "preview, actual wire, local block and recovery agree on one route" {
       reject_lunar = false
       assert_eq(send(), 200)
       assert_true(activity() is { "degraded": Array([]), .. })
+      // The two UI/config commands must leave the saved choice alone, even
+      // when the queue legitimately sends to a different provider first.
+      with_binding_workspace(root => {
+        assert_true(
+          moon_binding_write_moondesk_provider(
+            root,
+            "127.0.0.1",
+            server.port(),
+            "second",
+          )
+          is Ok(_),
+        )
+        gate.proxy.proxy_takeover_enabled[app] = true
+        let manifest = moon_binding_moon_entry(root)
+        let base = "http://127.0.0.1:\{server.port()}/proxy/"
+        for
+          (path, key) in [
+            ("app-config", "autoFailoverEnabled"),
+            ("auto-failover-enabled", "enabled"),
+          ] {
+          for enabled in [false, true, false] {
+            let (reply, _) = @http.post(
+              base + "\{path}?appType=openclaw&\{key}=\{enabled}",
+              Json::empty_object(),
+              headers={ "x-moongate-control-token": "test-control" },
+            )
+            assert_eq(reply.code, 200)
+            let restored = ProxyService::new("127.0.0.1", server.port())
+            restored.load_provider_store()
+            if enabled {
+              let (stale, _) = @http.post(
+                base + "auto-failover-enabled",
+                (
+                  {
+                    "appType": "openclaw",
+                    "expectedProviderId": "a",
+                    "enabled": false,
+                  } : Json),
+                headers={ "x-moongate-control-token": "test-control" },
+              )
+              assert_eq(stale.code, 400)
+            }
+            for state in [router, restored.provider_router] {
+              assert_eq(state.current_provider_id(app), Some("b"))
+              assert_eq(state.auto_failover_enabled_for_app(app), enabled)
+              assert_eq(state.ordered_failover_queue(app), ["a", "b"])
+              assert_eq(
+                state.select_providers(app).providers[0].provider_id,
+                if enabled {
+                  "a"
+                } else {
+                  "b"
+                },
+              )
+            }
+            assert_eq(moon_binding_moon_entry(root), manifest)
+            for client in ["moondesk", "moonclaw"] {
+              assert_true(
+                gate.proxy.app_binding_status_json(
+                  client,
+                  "127.0.0.1",
+                  server.port(),
+                )
+                is { "bound": true, .. },
+              )
+            }
+            assert_eq(send(), 200)
+            assert_eq(
+              wire.last(),
+              Some(if enabled { "a:first" } else { "b:second" }),
+            )
+          }
+        }
+      })
+      router.set_auto_failover(app, true)
+      router.remove_from_failover_queue(app, "b")
+      let before = wire.length()
+      assert_eq(send(), 503)
+      assert_eq(wire.length(), before)
+      assert_true(
+        activity()
+        is {
+          "next": {
+            "error": "moongate_fallback_restricted",
+            "direct": { "id": "b", .. },
+            "restricted": Array([{ "id": "a", .. }]),
+            ..
+          },
+          "latest": { "selectionError": "moongate_fallback_restricted", .. },
+          ..
+        },
+      )
+      assert_true(
+        stats.request_logs.last()
+        is Some(
+          {
+            provider_id: "unknown",
+            route: Some({ "blockedFallback": "a", .. }),
+            ..
+          },
+        ),
+      )
+      assert_true(router.provider_inflight.is_empty())
+      router.upsert_provider({ ..saved, enabled: false, })
+      assert_true(router.next_route(app, "b") is { "direct": Null, .. })
+      router.upsert_provider(saved)
+      router.set_failover_queue(app, ["a", "b"])
+      assert_eq(send(), 200)
+      assert_eq(wire.last(), Some("a:first"))
+      router.set_auto_failover(app, false)
+      assert_eq(send(), 200)
+      assert_eq(wire.last(), Some("b:second"))
     })
   })
+}
+
+///|
+test "capacity is not a billing refusal" {
+  let router = routing_test_router()
+  router.active_routing_policies["codex"] = @routing.policy(
+    policy_id="codex.limit",
+    app_type="codex",
+    revision=1,
+    mode=Priority,
+    concurrency_limits={ "provider-a": 1, "provider-b": 1 },
+    configured_at_ms=1L,
+  )
+  for id in ["provider-a", "provider-b"] {
+    router.increment_provider_inflight("codex", id)
+  }
+  assert_true(
+    router.next_route("codex", "provider-a")
+    is { "error": "moongate_no_provider_capacity", "direct": Null, .. },
+  )
+  assert_eq(router.select_providers("codex").error, Some(NoProviderCapacity))
+}
+
+///|
+test "model search matches all observed aliases once, including legacy logs" {
+  let stats = TrafficStats::new()
+  for i in 0..<3 {
+    stats.record_request_log(
+      RequestLog::new(
+        request_id=i.to_string(),
+        provider_id="p",
+        app_type="openclaw",
+        request_model=if i == 0 { None } else { Some("chat-request") },
+        model="chat-accounted",
+        usage=TokenUsage::empty(),
+        status_code=200,
+        created_at=i + 100,
+        data_source="proxy",
+        route=if i == 0 {
+          None
+        } else {
+          Some({ "sentModel": "chat-sent", "reportedModel": "chat-reported" })
+        },
+      ),
+    )
+  }
+  for term in ["request", "SENT", "RePorTed"] {
+    let filters = RequestLogFilters::new(model=Some(term))
+    assert_true(
+      stats.usage_logs_paginated_json(filters, page=1, page_size=1)
+      is {
+        "total": 2,
+        "data": Array([{ "requestId": "1", "model": "chat-accounted", .. }]),
+        ..
+      },
+    )
+  }
+  assert_true(
+    stats.usage_logs_paginated_json(RequestLogFilters::new(model=Some("chat-")))
+    is { "total": 3, .. },
+  )
 }
 
 ///|

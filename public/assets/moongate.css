@@ -58,7 +58,11 @@
 .binding-preview { display: block; margin-top: 4px; line-height: 1.5; overflow-wrap: anywhere; }
 .binding-preview:empty { display: none; }
 .inspection-title { grid-column: 1 / -1; background: var(--panel); padding: 12px; font-size: var(--text-control); font-weight: 500; }
-.binding-preview button, .route-activity [data-queue-scope] { min-height: 28px; padding: 2px 8px; }
+.binding-preview button, .route-activity [data-queue-scope], [data-direct-scope] { min-height: 28px; padding: 2px 8px; }
+[data-direct-scope] { white-space: normal; overflow-wrap: anywhere; margin: 4px 0; }
+.shared-impact { display: inline-block; }
+#backup-preview { margin-bottom: 10px; color: var(--text-2); overflow-wrap: anywhere; }
+#backup-preview:empty { display: none; }
 #route-inspection > button { grid-column: 1 / -1; }
 #binding-rows td small, .binding-impact { display: block; max-width: 33ch; overflow-wrap: anywhere; white-space: normal; }
 .binding-impact { margin-top: 4px; font-size: var(--text-meta); color: var(--text-2); }

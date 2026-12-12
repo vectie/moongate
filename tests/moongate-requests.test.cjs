@@ -72,6 +72,21 @@ test("estimated coverage survives grouping and missing usage never looks free", 
   }
 });
 
+test("a frozen list labels its local cutoff and explains hidden model matches without changing UTC exports", async () => {
+  const call = row("mapped", {appType:"openclaw", requestModel:"chat", model:"v2", route:{sentModel:"forwarded",reportedModel:"<V2>"}});
+  const h = harness(async () => page([call]));
+  h.get("request-model").value = "V2";
+  await h.run("applyRequestFilters()");
+  const markup = h.get("request-log").children[0].innerHTML;
+  assert.match(markup, /forwarded/);
+  assert.match(markup, /Reported model: .*&lt;V2&gt;/);
+  assert.match(markup, /Moon apps \(shared\)/);
+  assert.ok(markup.includes(new Date(call.createdAt * 1000).toLocaleString()));
+  assert.ok(h.get("request-page-summary").textContent.endsWith("As of " + new Date(h.snapshot().query.endDate * 1000).toLocaleString()));
+  assert.ok(h.run("requestPageCsv()").includes(new Date(call.createdAt * 1000).toISOString()));
+  assert.equal(h.run("modelMatchHint({requestModel:'send'},'send','SEND')"), "");
+});
+
 test("request diagnosis uses only route evidence and never claims subscription or missing spend", () => {
   const h = harness();
   const row = {requestId:"r", statusCode:200, errorMessage:"upstream_error", providerName:"<local>",

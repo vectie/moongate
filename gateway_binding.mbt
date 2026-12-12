@@ -535,6 +535,7 @@ async fn ProxyService::app_binding_status_json(
   let mut config_path = moon_config_file_path(app_type)
   let mut configured_url : String? = None
   let mut expected_url : String? = None
+  let mut model_drift = Json::null()
   match app_type {
     "moondesk" | "moonclaw" => {
       let root = moon_binding_moondesk_workspace_root()
@@ -554,9 +555,15 @@ async fn ProxyService::app_binding_status_json(
       if app_type == "moondesk" {
         service_ready = Some(moon_binding_moondesk_service_configured(root))
       }
+      let matches = moon_binding_model_matches(entry, model)
+      if !matches &&
+        entry
+        is Some({ "models": Array([{ "id": String(actual), .. }, ..]), .. }) {
+        model_drift = { "configured": actual, "expected": model }
+      }
       bound = workspace_ready == Some(true) &&
         configured_url == Some(expected) &&
-        moon_binding_model_matches(entry, model) &&
+        matches &&
         service_ready != Some(false)
       stale = managed && !bound
       config_path = manifest_path
@@ -626,6 +633,7 @@ async fn ProxyService::app_binding_status_json(
     },
     "takeoverEnabled": Json(takeover),
     "bindingState": Json::string(state),
+    "modelDrift": model_drift,
     "managedBindingFound": Json::boolean(managed),
     "bound": Json::boolean(bound),
     "next": self.provider_router.next_route(
