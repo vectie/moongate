@@ -3,7 +3,7 @@ fn moongate_rabbita_shell_view(
   api_base~ : String = "http://127.0.0.1:15721",
 ) -> @html.Html {
   fn asset(file : String) {
-    "/assets/\{file}?v=21"
+    "/assets/\{file}?v=22"
   }
   fn script(name : String) {
     @html.script(src=asset(name + ".js"), moongate_rabbita_empty())
@@ -33,7 +33,6 @@ fn moongate_rabbita_shell_view(
           moongate_rabbita_topbar(),
           moongate_rabbita_overview_page(),
           moongate_rabbita_providers_page(),
-          moongate_rabbita_bindings_page(),
           moongate_rabbita_connections_page(),
           moongate_rabbita_connect_page(),
           moongate_rabbita_requests_page(),
@@ -43,10 +42,16 @@ fn moongate_rabbita_shell_view(
           moongate_rabbita_advanced_page(),
           moongate_rabbita_suite_page(),
           moongate_rabbita_guide_page(),
-          @html.section(id="error-box", class="error-box", hidden=true, [
-            @html.strong("Data refresh failed"),
-            @html.p(id="error-message", ""),
-          ]),
+          @html.section(
+            id="error-box",
+            class="error-box",
+            hidden=true,
+            attrs=@html.Attrs::build().aria_live("assertive"),
+            [
+              @html.strong("Data refresh failed"),
+              @html.p(id="error-message", ""),
+            ],
+          ),
         ]),
       ],
     ),
@@ -93,14 +98,14 @@ fn moongate_rabbita_sidebar() -> @html.Html {
         ),
         @html.div(class="brand-copy", [@html.strong("MoonGate")]),
       ]),
-      @html.nav(id="nav", class="nav", [
-        moongate_rabbita_nav_link("overview", "Overview", active=true),
-        moongate_rabbita_nav_link("providers", "Providers"),
-        moongate_rabbita_nav_link("bindings", "Apps"),
-        moongate_rabbita_nav_link("requests", "Requests"),
-        moongate_rabbita_nav_link("usage", "Usage"),
-        moongate_rabbita_nav_link("advanced", "Advanced"),
-      ]),
+      @html.nav(
+        id="nav",
+        class="nav",
+        moongate_ui_sections().map(section => {
+          let (page, title) = section
+          moongate_rabbita_nav_link(page, title, active=page == "overview")
+        }),
+      ),
       @html.div(class="sidebar-footer", [
         @html.div(class="sidebar-status", [
           @html.span(id="sidebar-gateway-dot", class="dot warn", ""),
@@ -138,15 +143,9 @@ fn moongate_rabbita_topbar() -> @html.Html {
       class="button-secondary",
       hidden=true,
       attrs=@html.Attrs::build().data_set("goto", "advanced"),
-      "Back to Advanced",
+      "Back to Settings",
     ),
-    @html.div(class="topbar-title", [
-      @html.h1(id="page-title", "Overview"),
-      @html.p(
-        id="page-subtitle",
-        "See whether MoonGate is ready, which provider is in use, and what it has handled.",
-      ),
-    ]),
+    @html.div(class="topbar-title", [@html.h1(id="page-title", "Connections")]),
     @html.div(class="topbar-actions", [
       @html.span(id="topbar-updated", hidden=true, "Updating…"),
       @html.span(class="env-chip", [
@@ -167,7 +166,6 @@ fn moongate_rabbita_topbar() -> @html.Html {
 fn moongate_rabbita_page(
   id : String,
   title : String,
-  _subtitle : String,
   active : Bool,
   children : Array[@html.Html],
 ) -> @html.Html {
@@ -176,195 +174,95 @@ fn moongate_rabbita_page(
     class=if active { "page active" } else { "page" },
     attrs=@html.Attrs::build()
       .data_set("page-view", id)
-      .data_set("page-title", title)
-      .data_set("page-subtitle", ""),
+      .data_set("page-title", title),
     children,
   )
 }
 
 ///|
 fn moongate_rabbita_overview_page() -> @html.Html {
-  moongate_rabbita_page(
-    "overview",
-    "Overview",
-    "See whether MoonGate is ready, which provider is in use, and what it has handled.",
-    true,
-    [
-      moongate_rabbita_goal_compass(),
-      @html.section(id="overview", class="hero", [
-        @html.div(class="hero-state", [
-          @html.span(id="gateway-hero-dot", class="dot warn", ""),
-          @html.div(class="hero-text", [
-            @html.strong([
-              @html.text("MoonGate "),
-              @html.span(id="gateway-state", "Loading"),
-            ]),
-            @html.small(id="gateway-detail", "Connecting to the local API"),
-          ]),
-        ]),
-        @html.div(class="hero-stats", [
-          @html.div(class="hero-stat", [
-            @html.span("AI routing"),
-            @html.strong(id="proxy-state", "Loading"),
-            @html.small(id="proxy-detail", "Checking route state"),
-          ]),
-          @html.div(class="hero-stat", [
-            @html.span("Settings access"),
-            @html.strong("This Mac only"),
-            @html.small("Other devices cannot change settings"),
-          ]),
-        ]),
-        @html.div(class="hero-actions", [
-          @html.button(
-            id="proxy-stop",
-            class="danger-ghost",
-            type_="button",
-            "Stop Routing",
-          ),
-          @html.button(
-            id="proxy-start",
-            class="button-secondary",
-            type_="button",
-            "Start Routing",
-          ),
-          @html.button(
-            class="button-secondary",
-            type_="button",
-            attrs=@html.Attrs::build().data_set("goto", "usage"),
-            "View Usage",
-          ),
-        ]),
-      ]),
-      @html.details(class="overview-details", [
-        @html.summary("Technical details"),
-        @html.section(class="status-grid", [
-          moongate_rabbita_metric_card(
-            "Requests", "request-total", "request-total-detail", "Across all apps",
-          ),
-          moongate_rabbita_metric_card(
-            "Spend", "cost-total", "cost-detail", "Estimated total",
-          ),
-          moongate_rabbita_metric_card(
-            "Connected apps", "framework-total", "framework-detail", "Verified app bindings",
-          ),
-          moongate_rabbita_metric_card(
-            "Local port", "gateway-port", "gateway-port-detail", "Used by apps on this Mac",
-          ),
-        ]),
-        @html.div(class="overview-grid", [
-          moongate_rabbita_readiness_strip(),
-          @html.article(class="panel overview-models", [
-            moongate_rabbita_panel_head("Traffic", "Top Models", []),
-            @html.div(id="model-usage", class="stack", moongate_rabbita_empty()),
-          ]),
-        ]),
-        moongate_rabbita_quick_connect(),
-      ]),
-    ],
-  )
-}
-
-///|
-fn moongate_rabbita_connect_page() -> @html.Html {
-  moongate_rabbita_page(
-    "connect",
-    "Manual Connect",
-    "Use these addresses only for apps MoonGate cannot configure automatically.",
-    false,
-    [moongate_rabbita_apps_nav("connect"), moongate_rabbita_connection_board()],
-  )
-}
-
-///|
-fn moongate_rabbita_bindings_page() -> @html.Html {
-  moongate_rabbita_page("bindings", "Apps", "", false, [
-    moongate_rabbita_apps_nav("bindings"),
+  moongate_rabbita_page("overview", "Connections", true, [
+    moongate_rabbita_apps_nav("overview"),
+    @html.div(
+      id="service-alert",
+      class="service-alert",
+      hidden=true,
+      attrs=@html.Attrs::build().aria_live("polite"),
+      moongate_rabbita_empty(),
+    ),
+    @html.div(
+      id="route-inspection",
+      class="detail-grid",
+      hidden=true,
+      moongate_rabbita_empty(),
+    ),
     moongate_rabbita_bindings_panel(),
   ])
 }
 
 ///|
+fn moongate_rabbita_connect_page() -> @html.Html {
+  moongate_rabbita_page("connect", "Connections", false, [
+    moongate_rabbita_apps_nav("connect"),
+    moongate_rabbita_connection_board(),
+  ])
+}
+
+///|
 fn moongate_rabbita_connections_page() -> @html.Html {
-  moongate_rabbita_page(
-    "connections",
-    "Connection Graph",
-    "See every saved provider route, what it can reach, and which app configurations MoonGate has actually verified.",
-    false,
-    [
-      moongate_rabbita_apps_nav("connections"),
-      moongate_rabbita_connection_graph_panel(),
-    ],
-  )
+  moongate_rabbita_page("connections", "Connections", false, [
+    moongate_rabbita_apps_nav("connections"),
+    moongate_rabbita_connection_graph_panel(),
+  ])
 }
 
 ///|
 fn moongate_rabbita_providers_page() -> @html.Html {
-  moongate_rabbita_page(
-    "providers",
-    "Providers",
-    "Add and test upstream AI services. Saving a provider does not connect any app.",
-    false,
-    [
-      @html.div(class="master-detail provider-master-detail", [
-        moongate_rabbita_provider_health_panel(),
-        moongate_rabbita_provider_editor_panel(),
-      ]),
-    ],
-  )
+  moongate_rabbita_page("providers", "Providers", false, [
+    @html.div(class="master-detail provider-master-detail", [
+      moongate_rabbita_provider_health_panel(),
+      moongate_rabbita_divider("providers"),
+      moongate_rabbita_provider_editor_panel(),
+    ]),
+  ])
 }
 
 ///|
 fn moongate_rabbita_requests_page() -> @html.Html {
-  moongate_rabbita_page(
-    "requests",
-    "Requests",
-    "Explore retained AI requests, filter results, inspect one request, and export the displayed page. Costs are estimates.",
-    false,
-    [
-      moongate_rabbita_local_links([("transcripts", "Open transcript")]),
-      @html.div(class="master-detail request-master-detail", [
-        moongate_rabbita_request_log_panel(),
-        moongate_rabbita_request_detail_panel(),
-      ]),
-    ],
-  )
+  moongate_rabbita_page("requests", "Activity", false, [
+    @html.div(class="master-detail request-master-detail", [
+      moongate_rabbita_request_log_panel(),
+      moongate_rabbita_divider("activity"),
+      moongate_rabbita_request_detail_panel(),
+    ]),
+  ])
 }
 
 ///|
 fn moongate_rabbita_usage_page() -> @html.Html {
-  moongate_rabbita_page(
-    "usage",
-    "Usage",
-    "Review requests, tokens, reused input, and estimated spend over time.",
-    false,
-    [
-      moongate_rabbita_usage_explorer_panel(),
-      @html.details(class="advanced-disclosure", [
-        @html.summary("Open saved usage"),
-        moongate_rabbita_usage_file_panel(),
-      ]),
-      @html.div(class="usage-breakdown-grid", [
-        moongate_rabbita_usage_panel(),
-        moongate_rabbita_stack_panel(
-          "App and time totals", "By Provider", "provider-usage",
-        ),
-        moongate_rabbita_stack_panel(
-          "App and time totals", "By Model", "filtered-model-usage",
-        ),
-      ]),
-    ],
-  )
+  moongate_rabbita_page("usage", "Usage", false, [
+    moongate_rabbita_usage_explorer_panel(),
+    @html.details(class="advanced-disclosure", [
+      @html.summary("Open saved usage"),
+      moongate_rabbita_usage_file_panel(),
+    ]),
+    @html.div(class="usage-breakdown-grid", [
+      moongate_rabbita_usage_panel(),
+      moongate_rabbita_stack_panel(
+        "App and time totals", "By Provider", "provider-usage",
+      ),
+      moongate_rabbita_stack_panel(
+        "App and time totals", "By Model", "filtered-model-usage",
+      ),
+    ]),
+  ])
 }
 
 ///|
 fn moongate_rabbita_suite_page() -> @html.Html {
-  moongate_rabbita_page(
-    "suite",
-    "Moon Suite",
-    "See how MoonDesk and the other Moon apps connect to MoonGate. MoonDesk comes first.",
-    false,
-    [moongate_rabbita_suite_panel()],
-  )
+  moongate_rabbita_page("suite", "Moon Suite", false, [
+    moongate_rabbita_suite_panel(),
+  ])
 }
 
 ///|
@@ -387,7 +285,7 @@ fn moongate_rabbita_apps_nav(selected : String) -> @html.Html {
   @html.nav(
     class="local-nav",
     [
-      ("bindings", "List"),
+      ("overview", "List"),
       ("connections", "Graph"),
       ("connect", "Manual setup"),
     ].map(item => {
@@ -404,7 +302,76 @@ fn moongate_rabbita_apps_nav(selected : String) -> @html.Html {
 
 ///|
 fn moongate_rabbita_advanced_page() -> @html.Html {
-  moongate_rabbita_page("advanced", "Advanced", "", false, [
+  moongate_rabbita_page("advanced", "Settings", false, [
+    @html.section(id="overview", class="hero", [
+      @html.div(class="hero-state", [
+        @html.span(id="gateway-hero-dot", class="dot warn", ""),
+        @html.div(class="hero-text", [
+          @html.strong([
+            @html.text("MoonGate "),
+            @html.span(id="gateway-state", "Loading"),
+          ]),
+          @html.small(id="gateway-detail", "Connecting to the local API"),
+        ]),
+      ]),
+      @html.div(class="hero-stats", [
+        @html.div(class="hero-stat", [
+          @html.span("AI routing"),
+          @html.strong(id="proxy-state", "Loading"),
+          @html.small(id="proxy-detail", "Checking route state"),
+        ]),
+        @html.div(class="hero-stat", [
+          @html.span("Settings access"),
+          @html.strong("This Mac only"),
+          @html.small("Other devices cannot change settings"),
+        ]),
+      ]),
+      @html.div(class="hero-actions", [
+        @html.button(
+          id="proxy-stop",
+          class="danger-ghost",
+          type_="button",
+          "Stop Routing",
+        ),
+        @html.button(
+          id="proxy-start",
+          class="button-secondary",
+          type_="button",
+          "Start Routing",
+        ),
+        @html.button(
+          class="button-secondary",
+          type_="button",
+          attrs=@html.Attrs::build().data_set("goto", "usage"),
+          "View Usage",
+        ),
+      ]),
+    ]),
+    @html.details(class="overview-details", [
+      @html.summary("Technical details"),
+      @html.section(class="status-grid", [
+        moongate_rabbita_metric_card(
+          "Requests", "request-total", "request-total-detail", "Across all apps",
+        ),
+        moongate_rabbita_metric_card(
+          "Spend", "cost-total", "cost-detail", "Estimated total",
+        ),
+        moongate_rabbita_metric_card(
+          "Connected apps", "framework-total", "framework-detail", "Verified app bindings",
+        ),
+        moongate_rabbita_metric_card(
+          "Local port", "gateway-port", "gateway-port-detail", "Used by apps on this Mac",
+        ),
+      ]),
+      @html.div(class="overview-grid", [
+        moongate_rabbita_readiness_strip(),
+        @html.article(class="panel overview-models", [
+          moongate_rabbita_panel_head("Traffic", "Top Models", []),
+          @html.div(id="model-usage", class="stack", moongate_rabbita_empty()),
+        ]),
+      ]),
+      moongate_rabbita_quick_connect(),
+    ]),
     @html.div(
       id="interface-settings",
       class="interface-settings",

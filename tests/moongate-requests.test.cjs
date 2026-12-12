@@ -311,6 +311,14 @@ test("request filtering does not change aggregate app/time queries", async () =>
   assert.equal("statusCode" in query, false);
 });
 
+test("empty usage buckets have no bar, even beside a nonzero bucket", () => {
+  const h = harness();
+  h.run("renderTrends([{totalTokens:0},{totalTokens:12}])");
+  const bars = h.get("usage-trends").children;
+  assert.match(bars[0].innerHTML, /height:0px/);
+  assert.match(bars[1].innerHTML, /height:118px/);
+});
+
 test("Usage owns and filters its app breakdown instead of leaving it empty", async () => {
   const calls = [];
   const h = harness(async url => {
@@ -325,7 +333,7 @@ test("Usage owns and filters its app breakdown instead of leaving it empty", asy
   assert.equal(new URL(byApp, 'http://fixture.invalid').searchParams.get('appType'), 'codex');
   assert.equal(h.get('app-usage').children.length, 1);
   assert.match(h.get('app-usage').children[0].innerHTML, /codex/);
-  assert.match(h.get('app-usage').children[0].innerHTML, /1 requests/);
+  assert.match(h.get('app-usage').children[0].innerHTML, /1 request</);
   assert.doesNotMatch(h.get('app-usage').children[0].innerHTML, /openclaw/);
 });
 

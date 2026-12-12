@@ -1,18 +1,19 @@
 ///|
 fn moongate_rabbita_provider_editor_panel() -> @html.Html {
-  @html.article(id="provider-editor", class="panel wide", [
+  @html.article(id="provider-editor", hidden=true, class="panel wide", [
     moongate_rabbita_panel_head("", "Provider", [
       @html.button(
-        id="provider-clear",
+        id="provider-close",
         class="button-secondary",
         type_="button",
-        "New Provider",
+        "Close",
       ),
     ]),
     @html.form(id="provider-form", class="form-grid", [
       @html.input(input_type=Hidden, id="provider-original-id"),
       @html.input(input_type=Hidden, id="provider-original-app"),
       @html.div(class="provider-template-picker span-2", [
+        moongate_rabbita_select_label("Request type", "provider-app", []),
         @html.label([
           @html.span("Provider preset"),
           @html.select(id="provider-template", [
@@ -80,7 +81,6 @@ fn moongate_rabbita_provider_editor_panel() -> @html.Html {
       @html.details(class="advanced-disclosure provider-advanced span-2", [
         @html.summary("Advanced provider options"),
         @html.div(class="provider-advanced-fields", [
-          moongate_rabbita_select_label("Request type", "provider-app", []),
           moongate_rabbita_input_label(
             "Provider ID (internal name)", "provider-id", "Generated automatically",
             false,
@@ -192,28 +192,12 @@ fn moongate_rabbita_provider_editor_panel() -> @html.Html {
 ///|
 fn moongate_rabbita_bindings_panel() -> @html.Html {
   @html.article(id="bindings", class="panel wide", [
-    moongate_rabbita_panel_head("Connect apps", "App Bindings", [
-      @html.div(class="inline-actions", [
-        @html.button(
-          id="bindings-refresh",
-          class="button-secondary",
-          type_="button",
-          "Detect Again",
-        ),
-      ]),
-    ]),
-    @html.div(class="table-wrap setup-table-wrap", [
-      @html.table([
-        @html.thead([
-          @html.tr(
-            ["AI app", "Connection", "Provider", "Action"].map(fn(header) {
-              @html.th(header)
-            }),
-          ),
-        ]),
-        @html.tbody(id="binding-rows", moongate_rabbita_empty()),
-      ]),
-    ]),
+    @html.div(id="binding-rows", moongate_rabbita_empty()),
+    @html.section(
+      id="binding-change-plan",
+      hidden=true,
+      moongate_rabbita_empty(),
+    ),
     @html.p(id="binding-status", class="panel-description", "Detecting apps…"),
     @html.details(class="advanced-disclosure setup-advanced", [
       @html.summary("App diagnostics and extensions"),
@@ -247,70 +231,12 @@ fn moongate_rabbita_connection_graph_panel() -> @html.Html {
     id="connection-graph",
     class="panel wide connection-graph-panel",
     [
-      moongate_rabbita_panel_head(
-        "Final check",
-        "Provider → MoonGate → app",
-        [
-          @html.button(
-            id="connection-graph-refresh",
-            class="button-secondary",
-            type_="button",
-            "Refresh Graph",
-          ),
-        ],
-      ),
-      @html.details(class="advanced-disclosure", [
-        @html.summary("Connection states"),
-        @html.div(class="panel-description connection-graph-intro", [
-          @html.strong(
-            "The graph only turns green after every required step is proven.",
-          ),
-          @html.p(
-            "Saved and enabled describe the provider. Tested means MoonGate completed a real upstream request. Bound and verified mean MoonGate read the expected address back from the installed app.",
-          ),
-        ]),
-        @html.div(class="connection-graph-summary", [
-          moongate_rabbita_status_value(
-            "Verified routes", "connection-graph-verified",
-          ),
-          moongate_rabbita_status_value(
-            "Configured routes", "connection-graph-configured",
-          ),
-          moongate_rabbita_status_value(
-            "Apps not wired", "connection-graph-unwired",
-          ),
-        ]),
-        @html.div(class="connection-graph-legend", [
-          @html.span(class="graph-check good", "Confirmed"),
-          @html.span(class="graph-check warn", "Needs a step"),
-          @html.span(class="graph-check bad", "Failed or disabled"),
-        ]),
-      ]),
       @html.div(
         id="connection-graph-routes",
         class="connection-graph-routes",
         attrs=@html.Attrs::build().aria_live("polite"),
         [@html.p(class="panel-description", "Loading saved routes…")],
       ),
-      @html.div(class="connection-graph-actions", [
-        @html.button(
-          type_="button",
-          class="button-secondary",
-          attrs=@html.Attrs::build().data_set("goto", "providers"),
-          "Fix Providers",
-        ),
-        @html.button(
-          type_="button",
-          class="button-secondary",
-          attrs=@html.Attrs::build().data_set("goto", "bindings"),
-          "Fix App Bindings",
-        ),
-        @html.p(
-          id="connection-graph-status",
-          class="panel-description",
-          "Waiting for route data…",
-        ),
-      ]),
     ],
   )
 }
@@ -582,10 +508,10 @@ fn moongate_rabbita_stream_card() -> @html.Html {
 fn moongate_rabbita_provider_health_panel() -> @html.Html {
   @html.article(id="provider-health", class="panel wide", [
     moongate_rabbita_panel_head("Upstream services", "Saved Providers", [
-      @html.span(id="provider-count", class="pill", "0 providers"),
+      @html.button(id="provider-clear", type_="button", "New Provider"),
     ]),
     moongate_rabbita_table(
-      ["Provider", "Request type", "State", "Action"],
+      ["Provider", "Billing source", "Connections", "Action"],
       "provider-rows",
     ),
   ])
@@ -645,10 +571,7 @@ fn moongate_rabbita_usage_explorer_panel() -> @html.Html {
       moongate_rabbita_status_value("Tokens", "usage-filter-tokens"),
       moongate_rabbita_status_value("Reused input", "usage-filter-cache"),
     ]),
-    @html.p(
-      class="panel-description",
-      "These aggregate totals and the provider/model breakdowns use only the Usage app and time controls. Requests-page provider, model and status filters do not apply. Aggregates may include older rollups; retained request pages are not a complete billing record.",
-    ),
+    @html.p(class="chart-unit", "Tokens by period"),
     @html.div(id="usage-trends", class="trend-bars", moongate_rabbita_empty()),
   ])
 }
@@ -656,7 +579,18 @@ fn moongate_rabbita_usage_explorer_panel() -> @html.Html {
 ///|
 fn moongate_rabbita_request_log_panel() -> @html.Html {
   @html.article(id="requests", class="panel wide", [
-    moongate_rabbita_panel_head("Retained history", "AI requests", [
+    @html.div(class="activity-tools", [
+      @html.button(
+        id="request-more",
+        type_="button",
+        class="button-secondary",
+        "Filters",
+      ),
+      @html.a(
+        href="#transcripts",
+        attrs=@html.Attrs::build().data_set("goto", "transcripts"),
+        "Open transcript",
+      ),
       @html.button(
         id="request-export-page",
         class="button-secondary",
@@ -683,21 +617,23 @@ fn moongate_rabbita_request_log_panel() -> @html.Html {
         @html.span("Provider"),
         @html.input(id="request-provider", placeholder="Any provider"),
       ]),
-      @html.label([
-        @html.span("Match provider"),
-        @html.select(id="request-match", [
-          @html.option(value="related", "Related requests"),
-          @html.option(value="id", "Exact provider ID"),
-          @html.option(value="actual", "Sent to"),
+      @html.div(id="request-extra", class="request-extra", hidden=true, [
+        @html.label([
+          @html.span("Match provider"),
+          @html.select(id="request-match", [
+            @html.option(value="related", "Related requests"),
+            @html.option(value="id", "Exact provider ID"),
+            @html.option(value="actual", "Sent to"),
+          ]),
         ]),
-      ]),
-      @html.label([
-        @html.span("Model contains"),
-        @html.input(id="request-model", placeholder="Any model"),
-      ]),
-      @html.label([
-        @html.span("HTTP status"),
-        @html.input(id="request-status", placeholder="Any status, e.g. 200"),
+        @html.label([
+          @html.span("Model contains"),
+          @html.input(id="request-model", placeholder="Any model"),
+        ]),
+        @html.label([
+          @html.span("HTTP status"),
+          @html.input(id="request-status", placeholder="Any status, e.g. 200"),
+        ]),
       ]),
       @html.div(class="filter-row", [
         @html.button(id="request-apply", type_="submit", "Show latest"),
@@ -709,18 +645,7 @@ fn moongate_rabbita_request_log_panel() -> @html.Html {
         ),
       ]),
     ]),
-    @html.details(class="advanced-disclosure", [
-      @html.summary("Filter and export details"),
-      @html.p(
-        id="request-query-summary",
-        class="panel-description",
-        "No applied query",
-      ),
-      @html.p(
-        class="panel-description",
-        "Provider and model match partial names, ignoring case. The UTC interval stays fixed until Apply or Reset. Pages use offsets, so retention or late imports may shift rows. Exports contain only the displayed page or selected request, with estimated costs; zero cost or latency can also mean unavailable. Prompts, credentials and raw errors are excluded.",
-      ),
-    ]),
+    @html.p(id="request-query-summary", hidden=true, ""),
     @html.p(
       id="request-feedback",
       attrs=@html.Attrs::build().aria_live("polite"),
@@ -761,6 +686,10 @@ fn moongate_rabbita_request_log_panel() -> @html.Html {
     ),
     @html.details(id="request-investigation", class="advanced-disclosure", [
       @html.summary("Investigation"),
+      @html.p(
+        class="panel-description",
+        "Pages use offsets and can shift as records expire. Usage shows aggregate totals. This is not a complete billing record; zero cost or latency can also mean unavailable.",
+      ),
     ]),
   ])
 }
@@ -769,6 +698,12 @@ fn moongate_rabbita_request_log_panel() -> @html.Html {
 fn moongate_rabbita_request_detail_panel() -> @html.Html {
   @html.article(id="request-detail-panel", class="panel wide", [
     moongate_rabbita_panel_head("Request", "Request Detail", [
+      @html.button(
+        id="request-close",
+        type_="button",
+        class="button-secondary",
+        "Close",
+      ),
       @html.span(id="request-detail-id", class="pill", "No selection"),
       @html.button(
         id="request-detail-retry",

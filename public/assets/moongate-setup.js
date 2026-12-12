@@ -117,10 +117,12 @@ async function previewBinding(select, row) {
   const stage = document.querySelector(`[data-binding-action="stage"][data-app="${appType}"]`);
   const unchanged = row.binding.bound === true && providerId === row.binding.currentProviderId;
   const lock = disabled => {
+    if (apply) apply.hidden = unchanged;
     for (const button of [apply, stage]) if (button) button.disabled = disabled;
   };
   lock(true);
   if (!cell || !providerId) return;
+  if (unchanged) { cell.textContent = ""; return; }
   let next = row.binding.next;
   if (providerId !== row.binding.currentProviderId) {
     cell.textContent = uiLabel("Loading…");
@@ -128,15 +130,14 @@ async function previewBinding(select, row) {
     if (!select.isConnected || select.value !== providerId) return;
     next = result.ok ? result.data : null;
   }
-  cell.innerHTML = unchanged && next?.error === "moongate_provider_paused" && !next.queue && !next.policy
-    ? "" : routePreview(next, row.app.providerAppType || appType, false, unchanged) || escapeHtml(uiLabel("Refresh to check routing"));
+  cell.innerHTML = routePreview(next, row.app.providerAppType || appType) || escapeHtml(uiLabel("Refresh to check routing"));
   lock(unchanged || !next || select.selectedOptions[0]?.disabled || bindingBusy.has(appType));
 }
 
 function bindingProviderCell(row) {
   const binding = row.binding;
   if (!binding.installed && row.app.detectionSupported !== false) return "";
-  if (binding.bindingMode === "manual") return "<small>Selected inside the app</small>";
+  if (binding.bindingMode === "manual") return "";
   if (!binding.installed) return "";
   const options = bindingProviderOptions(row);
   if (!options) {
@@ -157,12 +158,10 @@ function bindingActions(row) {
   const add = `<button type="button" data-binding-action="add-provider" data-app="${app}">Add Provider First</button>`;
   if (!binding.managedBindingFound && needsProvider) return add;
   if (binding.bound === true || binding.bindingState === "stale") {
-    const paused = binding.bound && row.providers.some(p => p.id === binding.currentProviderId && p.enabled === false);
     const apply = binding.bound || binding.selectionRequired ? "Apply Provider" : "Repair Connection";
     return `<div class="inline-actions">
       ${needsProvider ? add : `<button type="button" data-binding-action="bind" data-app="${app}" disabled>${escapeHtml(uiLabel(apply))}</button>`}
-      ${paused ? `<button type="button" class="button-secondary" data-binding-action="resume" data-app="${app}">${escapeHtml(uiLabel("Resume provider"))}</button>` :
-        binding.selectionRequired || needsProvider ? "" : `<button type="button" class="button-secondary" data-binding-action="test-provider" data-app="${app}">Review Provider</button>`}
+      ${binding.selectionRequired || needsProvider ? "" : `<button type="button" class="button-secondary" data-binding-action="test-provider" data-app="${app}">Review Provider</button>`}
       <details class="local-menu"><summary>${escapeHtml(uiLabel("More"))}</summary>
         <button type="button" class="button-secondary" data-binding-action="stage" data-app="${app}">Stage change</button>
         <button type="button" class="button-secondary" data-binding-action="verify" data-app="${app}">Verify</button>
@@ -186,10 +185,6 @@ function connectionGraphRoute(app) {
   return { label: app.routeLabel || "Local AI route", path: app.routePath || "MoonGate local API" };
 }
 
-function connectionGraphCheck(label, tone) {
-  return `<span class="graph-check ${tone}">${escapeHtml(uiLabel(label))}</span>`;
-}
-
 function connectionGraphTestState(provider, providerAppType) {
   const providerId = firstString(provider, ["id", "providerId"], "");
   const latest = savedProviderTestResult(provider, providerAppType, providerId);
@@ -204,154 +199,59 @@ function connectionGraphTestState(provider, providerAppType) {
   return { passed: false, tone: "warn", label: "Not tested" };
 }
 
-function connectionGraphLane(row, provider) {
-  const { app, binding } = row;
-  const route = connectionGraphRoute(app);
-  const providerAppType = app.providerAppType || app.id;
-  if (!provider) {
-    const reason = row.warning ? "Provider data unavailable" : "No provider saved";
-    const appState = connectionState(row, null).label;
-    return `<div class="connection-lane unwired" data-graph-app="${escapeHtml(app.id)}" data-graph-provider="">
-      <div class="connection-node provider-node missing">
-        <span class="connection-node-label">Provider</span>
-        <strong>${escapeHtml(reason)}</strong>
-        <div class="connection-node-checks">${connectionGraphCheck("Not saved", row.warning ? "bad" : "warn")}</div>
-      </div>
-      <div class="connection-arrow" aria-hidden="true"><span></span><b>→</b></div>
-      <div class="connection-node route-node">
-        <span class="connection-node-label">MoonGate route</span>
-        <strong>${escapeHtml(route.label)}</strong>
-        <code>${escapeHtml(route.path)}</code>
-        <div class="connection-node-checks">${connectionGraphCheck("Waiting", "warn")}</div>
-      </div>
-      <div class="connection-arrow" aria-hidden="true"><span></span><b>→</b></div>
-      <div class="connection-node app-node">
-        <span class="connection-node-label">AI app</span>
-        <strong>${escapeHtml(app.label)}</strong>
-        <div class="connection-node-checks">
-          ${connectionGraphCheck(app.detectionSupported === false ? "Manual setup" : binding.installed ? "Installed" : "Not installed", binding.installed ? "good" : "warn")}
-          ${connectionGraphCheck("Not bound", "warn")}
-          ${connectionGraphCheck("Not verified", "warn")}
-        </div>
-      </div>
-      <span class="connection-lane-result warn">${escapeHtml(appState)}</span>
-    </div>`;
-  }
-
-  const providerId = firstString(provider, ["id", "providerId"], "");
-  const providerName = firstString(provider, ["name", "providerName"], providerId);
-  const model = firstString(provider.modelMapping, ["defaultModel"], "No default model");
-  const enabled = provider.enabled !== false;
-  const test = connectionGraphTestState(provider, providerAppType);
-  const selected = binding.bindingMode !== "manual" && firstString(binding, ["currentProviderId"], "") === providerId;
-  const bound = selected && binding.bound === true;
-  const bindingVerified = bound && binding.bindingState === "bound";
-  const state = connectionState(row, provider);
-  const routeReady = state.ready;
-  const verified = state.ready && state.tested;
-  const result = state.label;
-  const resultTone = state.tone;
-  return `<div class="connection-lane ${verified ? "verified" : resultTone === "bad" ? "blocked" : "unwired"}" data-graph-app="${escapeHtml(app.id)}" data-graph-provider="${escapeHtml(providerId)}">
-    <div class="connection-node provider-node">
-      <span class="connection-node-label">Provider</span>
-      <strong>${content(providerName)}</strong>
-      <small>${content(model)}</small>
-      <div class="connection-node-checks">
-        ${connectionGraphCheck(provider.builtIn === true ? "Built-in route" : "Saved", "good")}
-        ${connectionGraphCheck(enabled ? "Available for routing" : "Provider paused", enabled ? "good" : "bad")}
-        ${connectionGraphCheck(test.label, test.tone)}
-      </div>
-    </div>
-    <div class="connection-arrow" aria-hidden="true"><span></span><b>→</b></div>
-    <div class="connection-node route-node">
-      <span class="connection-node-label">MoonGate route</span>
-      <strong>${escapeHtml(route.label)}</strong>
-      <code>${escapeHtml(route.path)}</code>
-      ${bound ? `<small>${routePreview(binding.next, providerAppType, true)}</small>` : ""}
-      <div class="connection-node-checks">
-        ${binding.bindingMode === "manual" ? connectionGraphCheck("Manual setup", "warn") :
-          connectionGraphCheck(selected ? "Selected" : "Not selected", selected ? "good" : "warn")}
-        ${selected ? connectionGraphCheck(routeReady ? "Route ready" : "Route blocked", routeReady ? "good" : !enabled ? "bad" : "warn") : ""}
-      </div>
-    </div>
-    <div class="connection-arrow" aria-hidden="true"><span></span><b>→</b></div>
-    <div class="connection-node app-node">
-      <span class="connection-node-label">AI app</span>
-      <strong>${escapeHtml(app.label)}</strong>
-      <div class="connection-node-checks">
-        ${connectionGraphCheck(app.detectionSupported === false ? "Manual setup" : binding.installed ? "Installed" : "Not installed", binding.installed ? "good" : "warn")}
-        ${connectionGraphCheck(bound ? "Bound" : "Not bound", bound ? "good" : "warn")}
-        ${connectionGraphCheck(bindingVerified ? "Verified" : "Not verified", bindingVerified ? "good" : "warn")}
-      </div>
-    </div>
-    <span class="connection-lane-result ${resultTone}">${escapeHtml(uiLabel(result))}</span>
-  </div>`;
-}
-
 function renderConnectionGraph(rows) {
   const target = $("connection-graph-routes");
-  if (!target) return;
-  const expanded = new Set(Array.from(target.querySelectorAll('details[open]')).map(node => node.dataset.graphSection));
-  let configuredRoutes = 0;
-  let verifiedRoutes = 0;
-  let unwiredApps = 0;
-  const sections = bindingGroups(rows).flatMap(group => {
-    const first = group[0];
-    const same = group.every(r => r.binding.installed === first.binding.installed &&
-      r.binding.bindingState === first.binding.bindingState && r.binding.currentProviderId === first.binding.currentProviderId && r.warning === first.warning);
-    if (!same || group.length === 1) return group;
-    return [{...first, app: {...first.app, label: group.map(r => r.app.label).join(" + ")}}];
-  }).map((row) => {
-    const currentProviderId = firstString(row.binding, ["currentProviderId"], "");
-    const providerAppType = row.app.providerAppType || row.app.id;
-    const providers = row.providers
-      .filter((provider) => provider.builtIn !== true || (row.binding.bound === true && firstString(provider, ["id", "providerId"], "") === currentProviderId))
-      .sort((left, right) => {
-        const leftId = firstString(left, ["id", "providerId"], "");
-        const rightId = firstString(right, ["id", "providerId"], "");
-        if ((leftId === currentProviderId) !== (rightId === currentProviderId)) return leftId === currentProviderId ? -1 : 1;
-        if ((left.enabled !== false) !== (right.enabled !== false)) return left.enabled !== false ? -1 : 1;
-        return firstString(left, ["name", "providerName"], leftId).localeCompare(firstString(right, ["name", "providerName"], rightId));
-      });
-    configuredRoutes += providers.length;
-    const verifiedForApp = providers.filter(provider => {
-      const state = connectionState(row, provider);
-      return state.ready && state.tested;
-    }).length;
-    verifiedRoutes += verifiedForApp;
-    const bindingVerified = row.binding.bound === true && row.binding.bindingState === "bound";
-    if (!bindingVerified) unwiredApps += 1;
-    const primary = providers.find(provider => firstString(provider, ["id", "providerId"], "") === currentProviderId) || providers[0];
-    const alternatives = providers.filter(provider => provider !== primary);
-    const alternativeKey = `alternatives-${row.app.id}`;
-    const lanes = connectionGraphLane(row, primary || null) + (alternatives.length
-      ? `<details class="advanced-disclosure" data-graph-section="${escapeHtml(alternativeKey)}" ${expanded.has(alternativeKey) ? "open" : ""}>
-          <summary>${escapeHtml(uiLabel("Other saved providers"))}</summary>
-          ${alternatives.map(provider => connectionGraphLane(row, provider)).join("")}
-        </details>` : "");
-    const appState = row.app.detectionSupported === false ? connectionGraphCheck("Manual setup", "warn") : verifiedForApp > 0
-      ? connectionGraphCheck("Route verified", "good")
-      : bindingVerified
-        ? connectionGraphCheck("Binding verified", "warn")
-      : row.binding.installed
-        ? connectionGraphCheck("Not wired", "warn")
-        : connectionGraphCheck("Not installed", "warn");
-    const collapsed = !row.binding.installed && row.app.detectionSupported !== false;
-    const tag = collapsed ? "details" : "section";
-    const head = collapsed ? "summary" : "header";
-    return `<${tag} class="connection-app" data-graph-section="${escapeHtml(row.app.id)}" ${collapsed && expanded.has(row.app.id) ? "open" : ""}>
-      <${head} class="connection-app-head">
-        <div><h3>${content(row.app.label)}</h3></div>${collapsed || row.app.detectionSupported === false ? appState : ""}
-      </${head}>
-      <div class="connection-app-lanes">${lanes}</div>
-    </${tag}>`;
-  });
-  target.innerHTML = sections.join("");
-  text("connection-graph-verified", verifiedRoutes);
-  text("connection-graph-configured", configuredRoutes);
-  text("connection-graph-unwired", unwiredApps);
-  text("connection-graph-status", "");
-  $("connection-graph-status").hidden = true;
+  const expanded = new Set(Array.from(target.querySelectorAll("details[open]"), el => el.dataset.graphSection));
+  const label = value => escapeHtml(uiLabel(value));
+  target.innerHTML = connectionSections(rows, ({row, names, mixed, group, absent}) => {
+    const facts = connectionFacts(row);
+    const {state, selected, first, sent, next, scope} = facts;
+    const app = escapeHtml(row.app.id);
+    const status = mixed ? group.map(r => content(r.app.label) + ": " + label(connectionFacts(r).state.label)).join(" · ") : label(state.label);
+    if (absent) return `<div class="absent-app">${content(names)}<span>${status}</span></div>`;
+    const candidates = row.providers.filter(p => !p.builtIn || selected?.id === p.id);
+    const account = p => {
+      const test = connectionGraphTestState(p, scope);
+      const proof = [p.enabled === false ? "Provider paused" : "Available for routing", test.label];
+      return `<button type="button" class="account-link" data-account="${escapeHtml(p.id)}" data-scope="${escapeHtml(scope)}">
+        ${providerCaption(p)}<small>${proof.map(label).join(" · ")}</small></button>`;
+    };
+    const line = (solid, observed) => `<span aria-hidden="true" class="route-line${solid ? " solid" : ""}${observed ? " observed" : ""}"></span>`;
+    const route = connectionGraphRoute(row.app);
+    const open = expanded.has(app) ? "open" : "";
+    const firstId = first?.id;
+    const lastId = sent?.providerId;
+    const shown = new Set([selected?.id, firstId, lastId].filter(Boolean));
+    const others = candidates.filter(p => !shown.has(p.id));
+    const flags = id => [id === selected?.id && "Default provider", id === firstId && firstId !== selected?.id && "First choice", id === lastId && "Last sent to"].filter(Boolean);
+    const paths = [...shown].map(id => {
+      const p = candidates.find(item => item.id === id);
+      const receiving = id === lastId;
+      return `<div class="route-end${receiving ? " observed" : ""}">
+        ${line(id === selected?.id || receiving, receiving)}
+        <div><small>${flags(id).map(label).join(" · ")}</small>
+        ${p ? account(p) : content(receiving ? sent.providerName || lastId : first.name)}
+        ${receiving ? `<small>${content(sent.sentModel || sent.model)} · ${content(routeTime(sent))}</small>` : ""}
+        </div></div>`;
+    }).join("");
+    return `<section class="route-map">
+      <div class="route-lane">
+        <button type="button" class="app-link" data-connection="${app}">${content(names)}<small>${status}</small></button>
+        ${line(!!selected, !!sent)}
+        <div class="route-middle"><strong>MoonGate</strong><small>${label(next?.policy ? "Routing policy active" : route.label)}</small>
+          ${next?.queue ? `<button class="text-action" data-queue-scope="${escapeHtml(scope)}">${label("Edit order")}</button>` : ""}
+        </div>
+        <div>${paths || `<div class="route-end">${line(false,false)}<button class="text-action" data-connection="${app}">${label(row.binding.bindingMode === "manual" ? "Manual setup" : "Review connection")}</button></div>`}</div>
+      </div>
+      ${priorityNotice(facts)}
+      ${next?.error && !next.policy ? `<p class="route-issue">${label(localRouteErrors.get(next.error) || "No eligible provider")}</p>` : ""}
+      <details class="graph-detail" data-graph-section="${app}" ${open}>
+        <summary>${label("Connection details")}</summary><code>${content(route.path)}</code>
+        ${next ? `<p>${routePreview(next, scope, false, true)}</p>` : ""}
+        ${others.length ? `<p>${label("Other saved providers")}</p>${others.map(account).join("")}` : ""}
+      </details>
+    </section>`;
+  }, !!target.querySelector(".other-apps[open]"));
 }
 
 function bindingTarget(row) {
@@ -371,7 +271,7 @@ function bindingGroups(rows) {
 function bindingSummary(row) {
   const state = connectionState(row, configuredConnectionProvider(row));
   const {binding} = row;
-  const name = binding.bound && binding.currentProviderName ? `<small>${content(binding.currentProviderName)}</small>` : "";
+  if (state.label === "Manual setup" || state.label === "Add a provider") return "";
   const drift = binding.bindingState === "stale" && binding.configuredUrl !== binding.expectedUrl
     ? `<small>${escapeHtml(uiLabel("Actual address"))}: ${content(binding.configuredUrl || uiLabel("Unknown"))}</small>
        <small>${escapeHtml(uiLabel("Expected address"))}: ${content(binding.expectedUrl || uiLabel("Unknown"))}</small>` : "";
@@ -379,7 +279,7 @@ function bindingSummary(row) {
   const mismatch = models && binding.bindingState === "stale"
     ? `<small>${escapeHtml(uiLabel("App model"))}: ${content(models.configured)}</small>
        <small>${escapeHtml(uiLabel("Gateway model"))}: ${content(models.expected)}</small>` : "";
-  return `<span class="state ${state.tone}">${escapeHtml(uiLabel(state.label))}</span>${name}${drift}${mismatch}`;
+  return `<span class="state ${state.tone}">${escapeHtml(uiLabel(state.label))}</span>${drift}${mismatch}`;
 }
 
 function sharedBindingDetails(group) {
@@ -394,6 +294,13 @@ function sharedBindingDetails(group) {
     ${detail}<small>${escapeHtml(uiLabel("Changes the shared provider entry. Codex settings stay unchanged."))}</small></details>`;
 }
 
+function connectionRecovery({selected, state, next, scope}, app) {
+  if (!selected) return "";
+  if (!state.enabled) return `<button class="button-secondary recover" data-binding-action="resume" data-app="${app}">${escapeHtml(uiLabel("Resume provider"))}</button>`;
+  return next?.error === "moongate_provider_quota_exhausted"
+    ? `<button class="button-secondary recover" data-account="${escapeHtml(selected.id)}" data-scope="${escapeHtml(scope)}">${escapeHtml(uiLabel("View limits"))}</button>` : "";
+}
+
 function renderBindingRows(rows) {
   const selections = new Map(Array.from(document.querySelectorAll('[data-binding-provider]'))
     .filter(el => !el.selectedOptions[0]?.defaultSelected).map(el => [el.dataset.bindingProvider, el.value]));
@@ -406,22 +313,41 @@ function renderBindingRows(rows) {
   });
   const target = $("binding-rows");
   if (!target) return;
-  target.innerHTML = bindingGroups(bindingRows)
-    .map(group => {
-      const row = group.find(r => r.binding.installed && !r.warning) || group[0];
-      const shared = group.length > 1;
-      const names = group.map(r => escapeHtml(r.app.label)).join(" + ");
-      const impact = shared ? sharedBindingDetails(group) : "";
-      const same = group.every(r => r.binding.bindingState === row.binding.bindingState && r.warning === row.warning);
-      const status = same ? bindingSummary(row) : group.map(r => `<div>${content(r.app.label)}: ${bindingSummary(r)}</div>`).join("");
-      return `<tr data-binding-row="${escapeHtml(row.app.id)}">
-        <td><strong>${names}</strong>${impact}</td>
-        <td>${status}</td>
-        <td>${bindingProviderCell(row)}</td>
-        <td>${bindingActions(row)}${bindingErrors.has(row.app.id) ? `<small class="state bad">${escapeHtml(bindingErrors.get(row.app.id))}</small>` : ""}</td>
-      </tr>`;
-    })
-    .join("");
+  const open = new Set(Array.from(target.querySelectorAll("[data-binding-row] .switch-account[open]"), el => el.closest("[data-binding-row]").dataset.bindingRow));
+  target.innerHTML = connectionSections(bindingRows, ({row, group, names, mixed, absent}) => {
+    const facts = connectionFacts(row);
+    const {selected, state, first, next, scope} = facts;
+    const app = escapeHtml(row.app.id);
+    const status = mixed ? group.map(r => content(r.app.label) + ": " + bindingSummary(r)).join(" · ") : bindingSummary(row);
+    if (absent) return `<div class="absent-app">${content(names)}${status}</div>`;
+    const choice = bindingProviderCell(row);
+    const editing = preferredBindingProvider?.scope === scope ||
+      (selections.has(row.app.id) && selections.get(row.app.id) !== selected?.id) || open.has(row.app.id);
+    const label = s => escapeHtml(uiLabel(s));
+    const controls = choice + bindingActions(row);
+    const error = bindingErrors.get(row.app.id);
+    const manage = row.warning ? `<button class="button-secondary" data-refresh>${label("Refresh")}</button>` : selected
+      ? `<details class="switch-account" ${editing ? "open" : ""}><summary>${label("Change provider")}</summary><div>${controls}</div></details>`
+      : controls;
+    const forecast = next?.policy || next?.over || (next?.error && state.enabled)
+      ? routePreview(next, scope, false, true)
+      : next?.queue && state.running && state.enabled
+      ? `<button class="text-action" data-queue-scope="${escapeHtml(scope)}">${label("Edit order")}</button>` : "";
+    return `<section data-binding-row="${app}" class="connection-item">
+      <div class="connection-name"><h2>${content(names)}</h2>${status}</div>
+      <div class="connection-controls">${manage}</div>
+      ${selected ? `<div class="connection-facts">
+        <div><span>${label("Default provider")}</span><button class="text-action" data-account="${escapeHtml(selected.id)}" data-scope="${escapeHtml(scope)}">${providerCaption(selected)}</button></div>
+        ${facts.different ? `<div><span>${label("First choice")}</span><strong>${providerCaption(first)}</strong></div>` : ""}
+        ${priorityNotice(facts)}
+        ${forecast ? `<div class="forecast">${forecast}</div>` : ""}
+      </div>` : ""}
+      ${connectionRecovery(facts, app)}
+      ${error ? `<p class="route-issue">${escapeHtml(error)}</p>` : ""}
+      ${selected ? recentActivity(row.activity) || `<small>${label("Send a message in the app to verify delivery.")}</small>` : ""}
+      ${group.length > 1 ? sharedBindingDetails(group) : ""}
+    </section>`;
+  }, !!target.querySelector(".other-apps[open]"));
   for (const select of document.querySelectorAll('[data-binding-provider]')) {
     const row = bindingRows.find(row => row.app.id === select.dataset.bindingProvider);
     const previous = preferredBindingProvider?.scope === (row?.app.providerAppType || row?.app.id)
@@ -434,14 +360,22 @@ function renderBindingRows(rows) {
   }
   preferredBindingProvider = null;
   for (const app of bindingBusy) document.querySelectorAll(`[data-binding-row="${app}"] button`).forEach(button => { button.disabled = true; });
-  const installed = bindingRows.filter((row) => row.binding.installed).length;
-  const connected = bindingGroups(bindingRows).filter(group => group.some(r => r.binding.bindingState === "bound")).length;
   text("binding-status", "");
   $("binding-status").hidden = true;
-  text("framework-total", compact(connected));
-  text("framework-detail", `${installed} installed app${installed === 1 ? "" : "s"}`);
   renderBindingPlan();
-  mergeReadinessState({ bindingCount: connected, installedAppCount: installed });
+}
+
+// Only expand diagnostic counts on demand. Never use the number of supported apps.
+async function loadConnectionSummary() {
+  const rows = await Promise.all(frameworkApps.map(loadBindingRow));
+  const unavailable = rows.some(row => row.warning);
+  const scopes = new Map(rows.map(row => [row.app.providerAppType || row.app.id, row.providers]));
+  const saved = [...scopes.values()].flat().filter(p => !p.builtIn);
+  const verified = rows.filter(row => connectionFacts(row).selected);
+  text("framework-total", unavailable ? uiLabel("Unavailable") : compact(verified.length));
+  text("framework-detail", uiLabel("Verified app bindings"));
+  mergeReadinessState({providerCount: unavailable ? null : saved.length, frameworkErrorCount: 0});
+  return {warningCount:unavailable ? 1 : 0};
 }
 
 async function loadBindingRow(app) {
@@ -468,12 +402,21 @@ async function loadBindingRow(app) {
   };
 }
 
-async function loadSetupStatus({primaryOnly = false} = {}) {
-  const apps = primaryOnly ? frameworkApps.filter(app => app.id === "moondesk") : frameworkApps;
-  const rows = await Promise.all(apps.map(loadBindingRow));
-  if (primaryOnly) bindingRows = rows;
-  else renderBindingRows(rows);
-  return { warningCount: rows.some(row => row.warning) ? 1 : 0 };
+async function loadSetupStatus({graph = false} = {}) {
+  const rows = await Promise.all(frameworkApps.map(async app => {
+    const row = await loadBindingRow(app);
+    const {scope, selected} = connectionFacts(row);
+    if (selected) {
+      const probe = await sharedGetJson(endpoint(endpoints.usageLogs, {view: "activity", appType: scope, providerId: selected.id}));
+      row.activity = probe.ok ? probe.data : {failed:true};
+    }
+    return row;
+  }));
+  if (graph) {
+    bindingRows = rows;
+    renderConnectionGraph(rows);
+  } else renderBindingRows(rows);
+  return { warningCount: rows.some(row => row.warning || row.activity?.failed) ? 1 : 0 };
 }
 
 async function loadSetupDetails() {
@@ -691,14 +634,7 @@ async function reconcileBindingPlan() {
 }
 function renderBindingPlan() {
   let panel = $("binding-change-plan");
-  if (!panel) {
-    const table = $("binding-rows")?.closest?.("table");
-    if (!table) return;
-    panel = document.createElement("section");
-    panel.id = "binding-change-plan";
-    panel.className = "panel";
-    table.insertAdjacentElement("afterend", panel);
-  }
+  if (!panel) return;
   panel.hidden = bindingPlan.length === 0;
   panel.innerHTML = `<h3>Staged app connections</h3><p>Apply writes each app configuration in order, stopping at the first problem. No automatic rollback.</p>`;
   for (const c of bindingPlan) {

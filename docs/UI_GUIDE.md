@@ -1,31 +1,33 @@
 # MoonGate UI guide
 
-MoonGate sits between AI apps on your Mac and AI providers. An app sends its request to MoonGate's local address. MoonGate then sends it to the provider you selected. This gives several apps one place for provider setup, routing, request history, and usage.
+MoonGate sits between AI apps on your Mac and AI providers. An app sends its request to MoonGate's local address. MoonGate then sends it to the eligible provider chosen by your routing rules. This gives several apps one place for provider setup, routing, request history, and usage.
 
 If you are new to MoonGate, use this order:
 
-1. Open **Providers**, choose a preset, enter the provider's API key or use OAuth, choose a model, and **Save Provider**.
-2. Choose **Connect app** or open **Apps → List**. **Test Provider** is optional. It runs an inference and may use quota.
+1. Open **Providers → New Provider**, choose a preset, enter the provider's API key or use OAuth, choose a model, and **Save Provider**.
+2. Choose **Connect app** or open **Connections → List**. **Test Provider** is optional. It runs an inference and may use quota.
 3. Choose the provider, read the first choice or queue order below it, then **Connect App**. MoonDesk and MoonClaw in one workspace share a choice. Expand the impact note to check service and workspace configuration. Disconnecting the workspace does not edit Codex.
-4. Check **Apps → Graph** for configuration and the separate manual-test result. For manual clients, copy the address from **Apps → Manual setup** into the client.
-5. Send a message from your app. **Overview → Inspect request** shows the relevant model round. **Requests** retains individual records and **Usage** shows totals.
+4. Check **Connections → Graph** for configuration and the separate manual-test result. For manual clients, copy the address from **Connections → Manual setup** into the client.
+5. Send a message from your app. **Connections → Details** shows the relevant model round. **Activity** retains individual records and **Usage** shows totals.
 
 ## What each page is for
 
-The sidebar has six destinations: **Overview**, **Providers**, **Apps**,
-**Requests**, **Usage**, and **Advanced**. Operations, resilience, suite
-diagnostics and help live under Advanced. Transcript reading opens from
-Requests and provides a return button. Existing direct page links still work.
-Only the active page's data is refreshed. Request investigations and policy
-drafts use explicit reloads. Provider changes preserve unsaved form edits.
+The sidebar has five destinations: **Connections**, **Providers**, **Activity**,
+**Usage** and **Settings**. Old links such as `#bindings` still open the list.
+**Settings** holds local gateway controls, recovery rules, diagnostics and help.
+Open transcripts from Activity. Only the active page refreshes its data.
 
-### Overview
+Provider and Activity details open beside the list on a wide window, below it
+in a medium window, or in its place on a phone. Drag the divider or focus it
+and use arrow keys. Double-click or press Home to reset. Close returns to the list.
 
-Overview separates the current connection and default model from recent work.
+### Connections
+
+The list separates the current connection and default model from recent work.
 **Shared Moon apps route** is not proof that a particular app sent a request.
 **Latest request** is a retained proxy round, even if a different model was
 requested or the window was reopened. An arrow shows a difference between the
-requested model and the logged model. Open **Inspect request** to distinguish
+requested model and the logged model. Open **Details** to distinguish
 the forwarded model from the upstream-reported one. Missing evidence does not
 mean the app is idle or an account has quota.
 
@@ -33,9 +35,8 @@ Repeated failures show a count and a next step. A later success in a different
 model, streaming mode or tool scenario does not clear them. Expand **Observed
 scenarios** to compare the most recent results. Nothing on this page calls a model.
 
-- **Start Routing** lets AI apps send requests through MoonGate.
-- **Stop Routing** stops that request path without closing the UI.
-- **View Usage** opens MoonGate's human-readable Usage page. It never opens raw monitoring text.
+Use **Settings** to start or stop local routing without closing the window.
+The connection list also offers **Start routing** when stopped.
 
 ### Budgets and waiting
 
@@ -49,7 +50,7 @@ Concurrent requests can finish after the threshold. Missing prices, incomplete
 usage and plans cannot be enforced as if MoonGate were your billing service.
 Usage fractions such as (2/5) mean that two of five requests could be estimated.
 
-Check the billing source before adding a backup. **Overview** distinguishes
+Check the billing source before adding a backup. **Connections** distinguishes
 the configured route from the provider that actually answered. A switch can
 leave an unresolved warning for the first provider. Changing its account,
 endpoint or model mapping makes older results history, not proof of recovery.
@@ -60,15 +61,15 @@ recently. Forwarding means the gateway started sending output. It does not
 measure when the screen painted. No matching request is not proof of queuing.
 After the retained detail expires, the link cannot reconstruct it.
 
-### Apps → Manual setup
+### Connections → Manual setup
 
 Use Manual Connect only when App Bindings says **Manual setup**, or when another AI app asks for a **Base URL**, **API address**, or **environment variables**. Pick the API format named by the app and copy its value.
 
 The **Monitoring data (advanced)** address is for Prometheus or another external monitoring dashboard. It is machine-readable text, not a MoonGate screen, so the UI only copies its URL.
 
-### Apps → List
+### Connections → List
 
-Use App Bindings after configuring a provider. It separates four facts that were previously mixed together:
+Use Connections after configuring a provider. It separates four facts that were previously mixed together:
 
 - **Installed** means MoonGate found the app on this Mac.
 - **Not connected** means MoonGate has not verified that the app points to it.
@@ -82,7 +83,7 @@ MoonDesk, MoonClaw, Codex, and Claude Desktop support automatic binding. MoonDes
 The collapsed diagnostics area covers sign-ins, MCP connections, and app plugins. Ignore it unless an app or plugin specifically asks for MCP or an extension.
 
 With automatic backup off and no policy, the selected provider gets the request.
-When **Queue order** appears, the first eligible queue entry gets it, even if
+When the preview shows **Queue order**, the first eligible queue entry gets it, even if
 you just selected a different provider. This can use a pay-per-use account
 before a subscription. **Edit order → Move to first** changes the shared
 priority immediately. A routing policy can instead choose by session or
@@ -95,37 +96,33 @@ choose a different provider while backup is on, that choice applies when you
 turn it off. A routing policy can still override the baseline.
 
 If **Needs repair** shows different app and gateway models after an older
-configuration change, choose the intended provider in **Apps → List** and
+configuration change, choose the intended provider in **Connections → List** and
 select **Repair Connection**. MoonDesk and MoonClaw share this change.
 
-### Apps → Graph
+### Connections → Graph
 
-Use Connection Graph after Providers and App Bindings. It shows one lane for every saved provider that can serve each supported app, with MoonDesk first. Each lane separates the evidence MoonGate has:
-
-- **Saved**, **Enabled**, and **Tested** describe the provider. Tested means completed model output for the matching configuration in this window. It is a last-check result, not a continuous availability guarantee.
-- **Selected** identifies the configured provider. It does not prove an app is connected or that this provider gets the first attempt.
-- **Installed**, **Bound**, and **Verified** describe the app. Verified is shown only when MoonGate reads the expected local address back from the app configuration.
-- **Not wired** means at least one required step is missing. Manual apps remain unwired until they are configured outside MoonGate.
-
-Use **Fix Providers** or **Fix App Bindings** from the graph to return to the missing step, then refresh the graph.
-
-Each app shows its selected path first. Expand **Other saved providers** to
-inspect alternatives. Those routes do not become selected merely by opening
-them. Expansion is retained during refresh.
+Read left to right: **app → MoonGate → provider**. Select an app to review its
+connection or a provider to edit the saved account. Dashed lines are unverified
+or possible paths; a solid default path is configured, not proof of delivery.
+**First choice** is an estimate. **Last sent to** identifies the latest recorded
+destination, even on a failed upstream call. Expand **Connection details** for
+other saved accounts and the endpoint. A manual provider test is separate.
 
 ### Providers
 
-Use Providers to add, edit, test, delete, or pause an upstream provider account. It never claims to connect an app.
+Open **New Provider** or select a saved row to add, edit, test, delete, or pause an upstream provider account. It never claims to connect an app.
 
 **Pause**: open Edit, turn off **Available to MoonGate routing** and save. The app keeps its selected provider. An already allowed backup can still handle new requests. If none qualifies, the request stops locally. Pausing never authorizes a different billing source.
 
-**Resume provider** in Apps or Overview restores availability for the selected account. It does not rewrite app files or resend a failed message. Send a new message to verify delivery. If you switched accounts in the meantime, making the old one available again does not switch you back. **Choose a default provider** means the managed connection has no saved choice; select one in Apps. Use **Repair Connection** for a configuration mismatch.
+**Resume provider** in Connections restores availability for the selected account. It does not rewrite app files or resend a failed message. Send a new message to verify delivery. If you switched accounts in the meantime, making the old one available again does not switch you back. **Choose a default provider** means the managed connection has no saved choice; select one in Connections. Use **Repair Connection** for a configuration mismatch.
 
 **Delete Provider**: if this is a connected app's default, open **Review app connections**. Switch to another provider and apply it, or disconnect the app first. MoonDesk and MoonClaw share this decision. Return to Providers and delete again. For a queued account, review the remaining order, paused entries and billing types before confirming. This is the saved order, not a guarantee that every backup is eligible. Deletion never picks a replacement.
 
 Change **Name** to rename an account. Its internal ID is the link to app selections, queues and request history. Keep it unchanged while selected or queued.
 
-The table shows credentials, availability, and the saved configuration's last test. **Test Provider** requires completed model output, beyond an HTTP 200. It reports HTTP status, model, latency and time. Changing the endpoint, protocol, model or credentials invalidates that test. Renaming, notes, and pausing do not. Results stay in this window until reload, without a forced expiry or background paid retest. After external credential changes, test again. An empty test state never means the app is disconnected.
+**Request type** filters the preset list. It describes which client family can use this account; it does not configure the client. Choose **Custom provider** to enter an address and protocol. **Templates** offers JSON import and built-in refresh.
+
+The table shows verified defaults, availability, and the saved configuration's last test. **Test Provider** requires completed model output, beyond an HTTP 200. It reports HTTP status, model, latency and time. Changing the endpoint, protocol, model or credentials invalidates that test. Renaming, notes, and pausing do not. Results stay in this window until reload, without a forced expiry or background paid retest. After external credential changes, test again. An empty test state never means the app is disconnected.
 
 After saving an OpenAI-compatible or Anthropic API-key provider, use **Refresh models** to fetch its model IDs with the key already held by MoonGate. Choose an ID to fill **Default Model**, then use **Save Provider** to retain it. Save changed connection settings before discovery. OAuth-managed and Gemini Native providers retain manual model entry. Empty, unsupported, and unavailable catalogs leave the model unchanged and can be retried. Catalog discovery does not test inference, certify availability, change the active provider, or bind an app. **Test Provider** and **App Bindings** remain separate actions.
 
@@ -152,7 +149,9 @@ MoonDesk, MoonClaw, MoonBook and MoonTown share the OpenClaw provider scope. Cod
 
 Templates fill non-secret configuration fields. API keys stay separate and are stored locally. When editing a provider, MoonGate shows that a credential is stored but never returns the secret value to the UI.
 
-### Requests
+### Activity
+
+Open **Filters** for matching mode, model and HTTP status. Select **Details** to inspect a request without repeating it.
 
 The **Related requests** icon beside a provider's Edit button opens this page with its app scope and **Exact provider ID** selected, across all retained dates. This includes requests from before a rename; each keeps the name it had at the time. A reused ID in the same scope also matches its older records.
 
@@ -164,18 +163,18 @@ filters up to now. **Reread this page** keeps the original interval.
 **Model contains** matches requested, forwarded and reported model names once
 per request. When the matching name differs from the displayed one, it appears
 under the title. **As of** is the cutoff for this view, not the last dashboard
-refresh. List and Overview times are local. Exact UTC times remain in request
+refresh. Activity and Connections times are local. Exact UTC times remain in request
 metadata and exports.
 
 **Not sent** means MoonGate stopped the request locally. It isn't an upstream
-failure. For an estimated spending limit, **Overview → View limits** opens the
+failure. For an estimated spending limit, **Connections → View limits** opens the
 saved provider. Check the limit before making another request. **Read again**
 only fetches the original record. It never retries inference.
 
 **Billing or access change not allowed** means the available alternatives
 would cross a billing or sign-in boundary without permission. Check **Edit
 order**. When the selected provider can be used directly, **Turn off backup
-and use …** appears on Overview and Apps. It changes the route for future
+and use …** appears on Connections. It changes the route for future
 requests, without retrying the blocked message or adding a paid provider.
 
 One request is a model round, not a completed user task. **HTTP status** and
@@ -225,15 +224,15 @@ currently returns a fail-closed denied/unavailable result without network I/O.
 
 ### Suite
 
-Use **Advanced → Moon Suite** to see published integration support, with MoonDesk first. **Supported** does not mean installed, connected, or recently used. Actual configuration is shown in **Apps**. Overview's observed traffic belongs to the shared Moon apps route, not necessarily MoonDesk alone.
+Use **Settings → Moon Suite** to see published integration support, with MoonDesk first. **Supported** does not mean installed, connected, or recently used. Actual configuration is shown in **Connections**. Connections's observed traffic belongs to the shared Moon apps route, not necessarily MoonDesk alone.
 
 The collapsed advanced section rewrites machine-readable suite files. Most users do not need those actions.
 
 ### Guide
 
-The in-app Guide is available from **Advanced → Help**.
+The in-app Guide is available from **Settings → Help**.
 
-**Interface language** is in Advanced instead of floating over the work area.
+**Interface language** is in Settings instead of floating over the work area.
 
 Legacy gateway calls for directory picking, opening external URLs, clipboard,
 update checking, tray updates and app restart now return HTTP 501. They never
@@ -273,22 +272,22 @@ AI framework routes are unchanged.
 
 ### Codex OAuth
 
-1. Open **Providers**.
+1. Open **Providers → New Provider**. Set **Request type** to **Moon apps**.
 2. Choose the **Codex OAuth** template.
 3. Use the OAuth sign-in already available to Codex.
 4. Save the provider.
 5. Run **Test Provider** and confirm completed model output, beyond an HTTP status.
-6. Open **Apps → List**, choose Codex OAuth for MoonDesk, and click **Connect App**.
-7. Click **Verify** and confirm the row says **Connected**.
+6. Open **Connections → List**, choose Codex OAuth for MoonDesk, and click **Connect App**.
+7. Confirm **Connected**. To check configuration again, choose **Change provider → More → Verify**. Then send a message from MoonDesk and check **Latest request**.
 
 ### Volcengine Ark Agent Plan with Kimi K3
 
-1. Open **Providers**.
+1. Open **Providers → New Provider**. Set **Request type** to **Moon apps**.
 2. Choose the Ark Agent Plan preset for Moon apps.
 3. Keep the default Moon apps scope. The preset fills the upstream protocol.
 4. Enter the Ark API key. Do not put it in a template JSON file.
 5. Confirm the default model is `kimi-k3`.
 6. Save the provider, then run **Test Provider** and review completed output, model, and latency.
-7. Open **Apps → List**, choose the Ark provider for MoonDesk, and connect it. Use **Apps → Manual setup** for MoonBook, MoonTown, or another app without automatic configuration support.
+7. Open **Connections → List**, choose the Ark provider for MoonDesk, and connect it. Use **Connections → Manual setup** for MoonBook, MoonTown, or another app without automatic configuration support.
 
 MoonGate supports both the OpenAI-style and Anthropic-style Ark Agent Plan addresses. Choose the template whose API protocol matches the AI app. Do not force an Anthropic template through a Codex/OpenAI form or the reverse.

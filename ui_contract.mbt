@@ -26,12 +26,11 @@ pub fn moongate_framework_apps_json() -> Json {
 ///|
 fn moongate_ui_sections() -> Array[(String, String)] {
   [
-    ("overview", "Overview"),
+    ("overview", "Connections"),
     ("providers", "Providers"),
-    ("bindings", "Apps"),
-    ("requests", "Requests"),
+    ("requests", "Activity"),
     ("usage", "Usage"),
-    ("advanced", "Advanced"),
+    ("advanced", "Settings"),
   ]
 }
 

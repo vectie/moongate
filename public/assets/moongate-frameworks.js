@@ -1,4 +1,5 @@
 let frameworkRows = [];
+let providerBindings = [];
 let builtinProviderTemplates = [];
 let importedProviderTemplates = [];
 let frameworkLoadGeneration = 0;
@@ -107,7 +108,7 @@ function renderProviderRows(data, error = "") {
     arrayFrom(data, ["providers", "items", "data", "health"])
       .filter((provider) => provider.builtIn !== true),
   );
-  text("provider-count", `${rows.length} provider${rows.length === 1 ? "" : "s"}`);
+
   const target = $("provider-rows");
   if (!target) return;
   target.innerHTML = "";
@@ -123,7 +124,9 @@ function renderProviderRows(data, error = "") {
     const app = firstString(row, ["appType", "app", "type"]);
     const routeKey = providerRouteKey(app, providerId);
     const latestTest = savedProviderTestResult(row, app, providerId);
-    const status = firstString(row, ["healthStatus", "status", "state", "health", "isHealthy", "is_healthy"], "unknown");
+    const linked = providerBindings.filter(b => b.scope === app && b.id === providerId).map(b => b.label);
+    const billing = row.billingSource || row.settingsConfig?.billingSource;
+    const charge = billing === "plan" ? "Subscription or plan" : billing === "metered" ? "Pay per use" : "Unknown";
     const statusLabel = row.enabled === false
       ? "Paused"
       : latestTest
@@ -132,8 +135,7 @@ function renderProviderRows(data, error = "") {
         : "Test failed"
       : "Not tested";
     const testPassed = latestTest?.success === true && latestTest?.networkRequestPerformed === true;
-    const statusClassName = row.enabled === false ? "state warn" :
-      latestTest ? `state ${testPassed ? "good" : "bad"}` : stateClass(statusLabel);
+    const statusClassName = row.enabled === false ? "warn" : latestTest && !testPassed ? "bad" : "";
     const model = firstString(
       row,
       ["model", "modelId", "activeModel", "routeModel"],
@@ -159,9 +161,10 @@ function renderProviderRows(data, error = "") {
     tr.classList.toggle("selected", routeKey === selectedProviderKey);
     if (row.isCurrent === true) tr.dataset.currentProvider = "true";
     tr.innerHTML = `
-      <td><strong>${content(provider)}</strong><small>${content(model)}</small>${error ? `<small>${escapeHtml(error)}</small>` : ""}</td>
-      <td>${escapeHtml(providerTemplateFrameworkLabel(app))}</td>
-      <td><div class="provider-state-stack">${credentialStateHtml}<span class="${statusClassName}">${escapeHtml(statusLabel)}</span></div></td>
+      <td><strong>${content(provider)}</strong><small>${linked.length ? "" : content(providerTemplateFrameworkLabel(app)) + " · "}${content(model)}</small>${error ? `<small>${escapeHtml(error)}</small>` : ""}</td>
+      <td>${escapeHtml(uiLabel(charge))}</td>
+      <td>${linked.length ? content(linked.join(" + ")) : escapeHtml(uiLabel("No verified connection"))}
+        <small class="${statusClassName}">${linked.length ? escapeHtml(uiLabel("Default provider")) + " · " : ""}${escapeHtml(uiLabel(statusLabel))}</small>${credentialStateHtml}</td>
       <td><div class="inline-actions provider-actions">${actionIcon("edit", "Edit", `data-provider-edit="${escapeHtml(providerId)}" data-provider-app="${escapeHtml(app)}"`)}
         ${actionIcon("requests", "Related requests", "data-provider-requests")}</div></td>
     `;
@@ -239,8 +242,8 @@ function setProviderCredentialState(provider = null) {
   if (!input || !status) return;
   if (provider?.credentialState === "stored") {
     input.placeholder = "********";
-    status.textContent = uiLabel("Stored (leave blank to keep)");
-    status.hidden = false;
+    status.textContent = "";
+    status.hidden = true;
   } else if (provider?.credentialState === "oauth") {
     input.placeholder = "OAuth provider — no API key needed";
     status.textContent = uiLabel("OAuth managed");
@@ -297,6 +300,18 @@ function switchProviderAppScope(appType) {
   syncProviderProtocolFields();
 }
 
+function startProvider(appType) {
+  clearProviderForm(appType);
+  $("provider-editor").hidden = false;
+  $("provider-template").focus?.();
+}
+
+function closeProvider() {
+  $("provider-editor").hidden = true;
+  clearProviderForm($("provider-app").value);
+  $("provider-clear").focus?.();
+}
+
 function clearProviderForm(appType, options = {}) {
   providerFormRevision += 1;
   resetProviderModelCatalog();
@@ -334,7 +349,7 @@ function clearProviderForm(appType, options = {}) {
   setProviderStatus("");
   syncProviderProtocolFields();
   const advanced = document.querySelector(".provider-advanced");
-  if (advanced && options.expandAdvanced !== false) advanced.open = true;
+  if (advanced) advanced.open = options.expandAdvanced === true;
 }
 
 function providerTemplateRows(data, source) {
@@ -427,7 +442,7 @@ function renderProviderTemplates() {
     `<option value="custom">${escapeHtml(uiLabel("Custom provider"))}</option>`,
     ...rows.map((row) => `<option value="${escapeHtml(row.key)}" data-i18n-scope="content">${escapeHtml(providerTemplateOptionLabel(row))}</option>`),
   ].join("");
-  if (rows.some((row) => row.key === previous)) select.value = previous;
+  if (previous === "custom" || rows.some((row) => row.key === previous)) select.value = previous;
   text("provider-template-status", "");
   $("provider-template-status").hidden = true;
 }
@@ -544,6 +559,9 @@ function editProvider(appType, providerId) {
     setProviderStatus("Provider not found in current view");
     return;
   }
+  $("provider-editor").hidden = false;
+  const advanced = document.querySelector(".provider-advanced");
+  if (advanced) advanced.open = false;
   selectProviderRow(appType, providerId);
   $("provider-original-id").value = providerId;
   $("provider-original-app").value = appType;
@@ -759,8 +777,8 @@ async function deleteProviderFromForm() {
   invalidateSharedReads();
   await loadFrameworks();
   if (revision !== providerFormRevision) return;
-  clearProviderForm(appType);
-  setProviderStatus(`Deleted ${providerId}`);
+  closeProvider();
+  if (typeof showToast === "function") showToast(uiLabel("Deleted") + " · " + providerId);
 }
 
 async function testProviderFromForm() {
@@ -922,12 +940,21 @@ async function loadFrameworkRow(app) {
 
 async function loadFrameworks() {
   const generation = ++frameworkLoadGeneration;
-  const rows = await Promise.all(providerRequestApps().map(loadFrameworkRow));
+  const [rows, bindings] = await Promise.all([
+    Promise.all(providerRequestApps().map(loadFrameworkRow)),
+    Promise.all(frameworkApps.filter(app => app.bindingMode && app.bindingMode !== "manual").map(async app => {
+      const probe = await sharedGetJson(endpoint(endpoints.appBinding, {appType:app.id}));
+      const saved = probe.ok && probe.data;
+      return saved?.installed && saved.bound && saved.bindingState === "bound" && saved.takeoverEnabled !== false
+        ? {scope:app.providerAppType || app.id, id:saved.currentProviderId, label:app.label} : null;
+    })),
+  ]);
   if (generation !== frameworkLoadGeneration) return { rows: [], warningCount: 0, stale: true };
   const app = $("provider-original-app").value;
   const id = $("provider-original-id").value;
   const before = providerById(app, id);
   frameworkRows = rows;
+  providerBindings = bindings.filter(Boolean);
   const after = providerById(app, id);
   // Resume in Apps can change availability while an unsaved draft is open.
   // Reconcile just that field, never re-fill credentials, names or notes.

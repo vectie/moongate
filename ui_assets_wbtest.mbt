@@ -48,14 +48,13 @@ async test "moongate generated dashboard exposes operator ui surface" {
   assert_true(html.contains("Provider preset"))
   assert_true(html.contains("OpenAI Chat Completions"))
   assert_true(html.contains("value=\"openai_chat\""))
-  assert_true(html.contains("App Bindings"))
-  assert_true(html.contains("Connection Graph"))
-  assert_true(html.contains("Provider → MoonGate → app"))
-  assert_true(html.contains("Saved and enabled describe the provider"))
-  assert_true(html.contains("Detect Again"))
+  assert_true(html.contains("id=\"binding-rows\""))
+  assert_true(html.contains("id=\"connection-graph-routes\""))
+  assert_true(html.contains("id=\"binding-change-plan\""))
+  assert_true(html.contains("App diagnostics and extensions"))
   assert_true(html.contains("Detect App Extensions"))
   assert_true(html.contains("Supported Moon apps"))
-  assert_true(html.contains("MoonDesk first"))
+  assert_true(html.contains("id=\"suite-app-rows\""))
   assert_true(html.contains("Refresh Suite"))
   assert_true(html.contains("Rewrite Status File"))
   assert_true(html.contains("Rewrite MoonClaw Providers"))
@@ -78,7 +77,7 @@ async test "moongate generated dashboard exposes operator ui surface" {
   assert_true(html.contains("Request Detail"))
   assert_true(html.contains("Start Routing"))
   assert_true(html.contains("Stop Routing"))
-  assert_true(html.contains("AI requests"))
+  assert_true(html.contains("data-page-title=\"Activity\""))
   assert_true(html.contains("MoonGate in plain language"))
   assert_true(html.contains("What each page is for"))
   assert_true(html.contains("Command-line apps (previously called tools)"))
@@ -87,8 +86,8 @@ async test "moongate generated dashboard exposes operator ui surface" {
   assert_true(html.contains("data-copy-path=\"/metrics\""))
   assert_true(html.contains("id=\"request-export-page\""))
   assert_true(html.contains("<details class=\"overview-details\""))
-  assert_true(html.contains("<details class=\"goal-progress\""))
-  assert_true(html.contains("id=\"primary-next-action\""))
+  assert_true(html.contains("id=\"request-extra\""))
+  assert_true(html.contains("id=\"service-alert\""))
 }
 
 ///|
@@ -96,10 +95,9 @@ test "moongate ui section metadata drives primary navigation" {
   guard moongate_ui_sections_json() is Array(sections) else {
     fail("expected section array")
   }
-  assert_eq(sections.length(), 6)
+  assert_eq(sections.length(), 5)
   let html = moongate_rabbita_shell_html()
-  for
-    id in ["overview", "providers", "bindings", "requests", "usage", "advanced"] {
+  for id in ["overview", "providers", "requests", "usage", "advanced"] {
     assert_true(html.contains("href=\"#\{id}\""))
     assert_true(
       sections.any(section => {
@@ -207,7 +205,9 @@ async test "moongate ui fetches current backend route surface" {
   assert_true(setup.contains("Not tested"))
   assert_true(setup.contains("Configuration verified"))
   assert_true(setup.contains("bindingGroups"))
-  assert_true(setup.contains("connectionState(row, provider)"))
+  let facts = @fsx.read_file("public/assets/moongate-connections.js")
+  assert_true(facts.contains("connectionState(row, provider)"))
+  assert_true(setup.contains("connectionFacts(row)"))
   assert_true(suite.contains("loadSuite"))
   assert_true(suite.contains("suiteLoadGeneration"))
   assert_true(suite.contains("moondesk"))
@@ -250,7 +250,7 @@ async test "moongate ui fetches current backend route surface" {
   assert_true(suite.contains("renderSuiteApps"))
   assert_true(setup.contains("renderBindingRows"))
   assert_true(setup.contains("binding.bound === true"))
-  assert_true(setup.contains("binding.bindingState === \"bound\""))
+  assert_true(facts.contains("binding.bindingState === \"bound\""))
   assert_true(setup.contains("Connect App"))
   assert_true(setup.contains("Manual Steps"))
   assert_true(resilience.contains("renderStreamCheckResults"))
@@ -544,11 +544,8 @@ async test "moongate rabbita shell renders lepusa preview structure" {
   assert_true(html.contains("/assets/moongate-suite.js"))
   assert_true(html.contains("/assets/moongate-resilience.js"))
   assert_true(html.contains("/assets/moongate.js"))
-  assert_true(
-    html.contains(
-      "See whether MoonGate is ready, which provider is in use, and what it has handled.",
-    ),
-  )
+  assert_true(html.contains("data-page-title=\"Connections\""))
+  assert_false(html.contains("id=\"page-subtitle\""))
   assert_false(html.contains("Operator Actions"))
   assert_true(html.contains("data-page-view=\"overview\""))
   assert_true(html.contains("Connect an AI app"))
@@ -594,7 +591,7 @@ async test "moongate rabbita document is routable standalone dashboard html" {
   assert_true(document.contains("/assets/moongate-resilience.js"))
   assert_true(document.contains("/assets/moongate.js"))
   assert_true(document.contains("id=\"page-overview\""))
-  assert_true(document.contains("id=\"page-bindings\""))
+  assert_false(document.contains("id=\"page-bindings\""))
   assert_true(document.contains("id=\"page-connections\""))
   assert_true(document.contains("id=\"connection-graph-routes\""))
   assert_true(document.contains("id=\"connection-board\""))

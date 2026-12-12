@@ -1,5 +1,23 @@
 # MoonGate project handoff
 
+## A default is not a receipt — 2026-12-12
+
+[Connections UX phases and acceptance](CONNECTIONS_UX_2026-12-12.md).
+Both views use `connectionFacts`. Never draw an edge from the first sorted
+account. The app's verified default can be a plan account while an eligible
+pay-per-use provider receives the request. A policy may not have a single
+predictable next hop. A local rejection has no recipient.
+
+Keep the five sidebar links and discovery metadata in `moongate_ui_sections`.
+`#bindings` is a deep-link alias, not a sixth page. Count apps by their
+read-back, accounts by distinct provider scope, and traffic by recorded scope.
+Never initialize a connected count from the number of supported frameworks.
+Make page-specific reads explicitly when opening a diagnostic section directly.
+
+Use the two-window queue fixture below. Also verify mobile branch direction,
+not just overflow: two vertical arrows between providers suggest a false chain.
+Regenerate `lepusa.rabbita.json` after changing page IDs or shell assets.
+
 ## Provider maintenance must not select a different account — 2026-12-12
 
 [Baseline, phased changes and acceptance](PROVIDER_LIFECYCLE_2026-12-12.md).

@@ -15,10 +15,10 @@ function renderStack(id, rows, labelKeys) {
     div.className = "row-card";
     div.innerHTML = `
       <div>
-        <strong>${escapeHtml(name)}</strong>
-        <small>${compact(requests)} requests</small>
+        <strong>${content(id === "app-usage" && name === "openclaw" ? uiLabel("Moon apps (shared)") : name)}</strong>
+        <small>${compact(requests)} ${escapeHtml(uiLabel(requests === 1 ? "request" : "requests"))}</small>
       </div>
-      <strong>${escapeHtml(estimateSummary(row))}</strong>
+      <strong>${escapeHtml(uiLabel(estimateSummary(row)))}</strong>
     `;
     target.appendChild(div);
   }
@@ -47,7 +47,7 @@ function trendLabel(value) {
   if (!value) return "-";
   const date = new Date(String(value));
   if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return date.toLocaleDateString(window.MoonSuiteI18n?.locale?.(), { month: "numeric", day: "numeric" });
 }
 
 function renderTrends(rows) {
@@ -55,17 +55,19 @@ function renderTrends(rows) {
   if (!target) return;
   target.innerHTML = "";
   if (rows.length === 0) {
-    target.innerHTML = `<div class="trend-bar"><span style="height:10px"></span><small>No data</small></div>`;
+    target.textContent = uiLabel("No data yet");
     return;
   }
-  const maxTokens = Math.max(1, ...rows.map((row) => number(row.totalTokens ?? row.tokens ?? row.requestCount)));
-  for (const row of rows.slice(-36)) {
-    const tokens = number(row.totalTokens ?? row.tokens ?? row.requestCount);
-    const height = Math.max(10, Math.round((tokens / maxTokens) * 118));
+  const visible = rows.slice(-36);
+  const maxTokens = Math.max(1, ...visible.map(row => number(row.totalTokens ?? row.tokens)));
+  for (const row of visible) {
+    const tokens = number(row.totalTokens ?? row.tokens);
+    const height = tokens > 0 ? Math.max(1, Math.round((tokens / maxTokens) * 118)) : 0;
     const label = trendLabel(row.date ?? row.timestamp ?? row.bucket);
     const bar = document.createElement("div");
     bar.className = "trend-bar";
-    bar.title = `${label}: ${compact(tokens)} tokens`;
+    bar.title = `${label}: ${compact(tokens)} ${uiLabel("Tokens")}`;
+    bar.setAttribute?.("aria-label", bar.title);
     bar.innerHTML = `<span style="height:${height}px"></span><small>${escapeHtml(label)}</small>`;
     target.appendChild(bar);
   }
@@ -252,9 +254,9 @@ function requestScenario(row) {
 
 function requestAdvice(row) {
   const refusal = row.route?.selectionError || row.selectionError;
-  if (refusal === "moongate_provider_paused") return "Resume the provider or choose another in Apps.";
-  if (refusal === "moongate_provider_selection_required") return "Choose a default provider in Apps.";
-  if (refusal === "moongate_fallback_restricted") return "Review the backup queue in Apps or turn off backup to use the selected provider.";
+  if (refusal === "moongate_provider_paused") return "Resume the provider or choose another in Connections.";
+  if (refusal === "moongate_provider_selection_required") return "Choose a default provider in Connections.";
+  if (refusal === "moongate_fallback_restricted") return "Review the backup queue in Connections or turn off backup to use the selected provider.";
   if ((row.route?.selectionError || row.selectionError || row.reason || "").endsWith("provider_quota_exhausted")) return "Check the saved estimate limits and available backups.";
   if (row.statusCode === 429) return "Check quota and rate limits before retrying.";
   if ([401, 403].includes(row.statusCode)) return "Check the provider credentials and model access.";
@@ -393,7 +395,11 @@ function renderRequestDetail(detail, message = "No request selected") {
 function updateRequestControls() {
   renderRequestCollection();
   const snapshot = requestPageSnapshot;
+  const single = !requestPage && (!snapshot || snapshot.total <= requestPageSize);
+  for (const id of ["request-prev", "request-next"]) if ($(id)) $(id).hidden = single;
+  if ($("request-retry")) $("request-retry").hidden = !!snapshot && single;
   const setDisabled = (id, disabled) => { if ($(id)) $(id).disabled = disabled; };
+  $("request-page-summary").hidden = !!snapshot && single && !snapshot.total;
   setDisabled("request-prev", requestListLoading || requestPage === 0);
   setDisabled("request-next", requestListLoading || !snapshot || (snapshot.page + 1) * requestPageSize >= snapshot.total);
   setDisabled("request-retry", requestListLoading);
@@ -426,7 +432,7 @@ function renderLogs(data) {
   if (!target) return;
   target.innerHTML = "";
   if (data.data.length === 0) {
-    target.innerHTML = `<div class="log-item"><strong>${escapeHtml(uiLabel("No retained requests on this page"))}</strong><small>${escapeHtml(uiLabel("Change filters, go back a page, or apply again to refresh the time interval."))}</small></div>`;
+    target.innerHTML = `<div class="log-item"><strong>${escapeHtml(uiLabel("No retained requests on this page"))}</strong><small>${escapeHtml(uiLabel(data.page ? "Change filters, go back a page, or apply again to refresh the time interval." : "Send a message from your app or change the filters."))}</small></div>`;
   }
   for (const row of data.data) {
     const div = document.createElement("div");
@@ -436,6 +442,7 @@ function renderLogs(data) {
     const app = row.appType === "openclaw" ? uiLabel("Moon apps (shared)") : requestValue(row.appType);
     div.innerHTML = `<strong>${content(local?.name || requestValue(row.providerName))} · ${content(model)}</strong>
       ${modelMatchHint(row, model, requestQuery?.model)}
+      ${local || row.statusCode >= 400 ? `<small class="route-issue">${escapeHtml(uiLabel(requestAdvice(row)))} <button class="text-action" data-goto="overview">${escapeHtml(uiLabel("Review connection"))}</button></small>` : ""}
       <small>${escapeHtml([localRequestTime(row.createdAt), app, "HTTP " + requestValue(row.statusCode), requestResult(row)].join(" · "))}</small>
       ${local ? "" : `<small>${escapeHtml([uiLabel("Estimated cost USD") + ": " + uiLabel(requestEstimate(row)), uiLabel("Duration ms") + ": " + uiLabel(requestValue(row.durationMs ?? row.latencyMs))].join(" · "))}</small>`}
       <button type="button" data-request-id="${escapeHtml(row.requestId)}">${escapeHtml(uiLabel("Details"))}</button>`;
@@ -492,7 +499,15 @@ function ensureRequestExplorer() {
     recentRequestCount: requestPageSnapshot?.rows.length || 0 });
 }
 
+function setExtraFilters(open) {
+  $("request-extra").hidden = !open;
+  $("request-query-summary").hidden = open || !($("request-model").value ||
+    $("request-status").value || ($("request-provider").value && $("request-match").value !== "related"));
+  $("request-more").setAttribute("aria-expanded", String(open));
+}
+
 function openProviderRequests(scope, id) {
+  setExtraFilters(true);
   $("request-app").value = scope;
   $("request-match").value = "id";
   $("request-provider").value = id;
@@ -507,6 +522,7 @@ async function applyRequestFilters(reset = false) {
     for (const id of ["request-app", "request-provider", "request-model", "request-status"]) if ($(id)) $(id).value = "";
     if ($("request-range")) $("request-range").value = "604800";
     if ($("request-match")) $("request-match").value = "related";
+    if ($("request-more")?.setAttribute) setExtraFilters(false);
   }
   let query;
   try { query = readRequestQuery(); }

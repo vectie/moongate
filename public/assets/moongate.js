@@ -1,7 +1,6 @@
 let readinessState = {};
 let activePage = "overview";
 let dashboardStarted = false;
-let routeObservation = null;
 
 function mergeReadinessState(next) {
   if (next?.healthOk === false && typeof invalidateCohortComparison === "function") invalidateCohortComparison("Gateway unavailable; capture again after recovery");
@@ -27,6 +26,7 @@ function readinessCardState(card, state) {
     };
   }
   if (card.id === "providers") {
+    if (state.providerCount == null) return {ok:false, value:uiLabel("Unavailable"), detail:uiLabel("Refresh")};
     const count = number(state.providerCount);
     return {
       ok: count > 0,
@@ -42,114 +42,53 @@ function readinessCardState(card, state) {
     const requests = number(state.totalRequests);
     return {
       ok: requests > 0,
-      value: requests > 0 ? `${compact(requests)} requests` : card.waiting,
+      value: requests > 0 ? `${compact(requests)} ${uiLabel(requests === 1 ? "request" : "requests")}` : card.waiting,
       detail: state.totalCost != null ? money(state.totalCost) : "Spend tracker",
     };
   }
-  if (card.id === "requests") {
-    const count = number(state.recentRequestCount);
-    return {
-      ok: count > 0,
-      value: count > 0 ? `${compact(count)} recent` : card.waiting,
-      detail: "Request log",
-    };
-  }
+
   return { ok: false, value: card.waiting, detail: card.label };
-}
-
-function setGoalStep(id, status) {
-  const step = $(`goal-step-${id}`);
-  if (!step) return;
-  step.className = `goal-step ${status}`;
-  const labels = { done: "Done", current: "Next", waiting: "Waiting" };
-  text(`goal-step-${id}-status`, labels[status] || labels.waiting);
-  if (status === "current") step.setAttribute("aria-current", "step");
-  else step.removeAttribute("aria-current");
-}
-
-function setPrimaryGoalAction(label, detail, action, target, recovery = "") {
-  const button = $("primary-next-action");
-  text("primary-next-action-label", uiLabel(label));
-  text("goal-next-detail", uiLabel(detail));
-  if (button) {
-    button.dataset.goalAction = action;
-    button.dataset.goalTarget = target || "";
-  }
-  const recoveryNode = $("goal-recovery");
-  if (recoveryNode) {
-    recoveryNode.hidden = recovery === "";
-    recoveryNode.textContent = recovery;
-  }
 }
 
 function routeTime(row) {
   return localRequestTime(row.createdAt);
 }
 
-function renderRouteActivity(connection, activity) {
-  const target = $("route-activity");
-  if (!target) return;
+function recentActivity(activity) {
   const latest = activity?.latest;
   const issues = activity?.incidents || [];
   const label = value => escapeHtml(uiLabel(value));
+  if (activity?.failed) return '<p class="route-issue">' + label("Could not read recent requests.") + '</p>';
+  if (!latest) return activity?.historical ? '<p>' + label("Settings changed. Earlier requests are in Activity.") + '</p>' : "";
   const lines = [];
-  if (connection?.state.wired && !activity?.next) {
-    const {provider} = connection;
-    lines.push(`<p>${label("Shared Moon apps route")}: <strong>${content(provider.name || provider.id)}</strong> · ${label("Default model")}: ${content(provider.modelMapping?.defaultModel || uiLabel("Unknown"))}</p>`);
-  }
-  const describe = row => {
+  const describe = (row, scenario = false) => {
     const local = unsentRoute(row);
     if (local) return [local.name, requestResult(row), routeTime(row)].map(content).join(" · ");
     const sent = row.sentModel || row.model;
     const model = row.requestModel && row.requestModel !== sent ? row.requestModel + " → " + sent : sent;
-    return [row.providerName, model, requestScenario(row), requestResult(row), routeTime(row)].map(content).join(" · ");
+    return [row.providerName, model, ...(scenario ? [requestScenario(row)] : []), requestResult(row), routeTime(row)].map(content).join(" · ");
   };
-  const next = activity?.next;
-  if (next) {
-    const scope = connection?.row.app.providerAppType || connection?.row.app.id;
-    const preview = routePreview(next, scope, false, connection?.state.wired);
-    if (preview && (next.queue || next.policy || !next.error || next.error !== latest?.selectionError)) {
-      lines.push("<p>" + preview + "</p>");
-    }
-    if (!latest && activity.historical) lines.push("<p>" + label("Settings changed. Earlier requests are in Requests.") + "</p>");
+  const latestLink = `<button type="button" class="text-action" data-inspect="${escapeHtml(latest.requestId)}">${label("Details")}</button>`;
+  lines.push(`<p>${label("Latest request")}: ${describe(latest)} ${latestLink}</p>`);
+  if (!latest.success && activity.lastSuccess) lines.push(`<p>${label("Last successful round")}: ${describe(activity.lastSuccess)}</p>`);
+  for (const issue of issues) {
+    const row = issue.latest;
+    const same = row.requestId === latest.requestId;
+    const stages = {stream:"Stream", upstream:"Upstream", response:"Response", routing:"Routing"};
+    const context = same ? "" : describe(row) + " · ";
+    const inspect = same ? "" : `<button class="button-secondary" type="button" data-inspect="${escapeHtml(row.requestId)}">${label("Inspect request")}</button>`;
+    lines.push(`<p class="route-issue">${context}<strong>${label(stages[issue.stage])} · HTTP ${Number(row.statusCode)} × ${Number(issue.count)}</strong> — ${label(requestAdvice({...row, stage:issue.stage}))} ${inspect}</p>`);
   }
-  if (latest) {
-    const latestLink = (unsentRoute(latest) && next?.error) || (issues.length && issues[0].latest.requestId !== latest.requestId)
-      ? `<button type="button" class="button-secondary" data-inspect="${escapeHtml(latest.requestId)}">${label("Details")}</button>` : "";
-    lines.push(`<p>${label("Latest request")}: ${describe(latest)} ${latestLink}</p>`);
-    if (!latest.success && activity.lastSuccess) lines.push(`<p>${label("Last successful round")}: ${describe(activity.lastSuccess)}</p>`);
-    for (const issue of issues) {
-      const row = issue.latest;
-      const same = row.requestId === latest.requestId;
-      const stages = {stream:"Stream", upstream:"Upstream", response:"Response", routing:"Routing"};
-      const context = same ? "" : describe(row) + " · ";
-      const inspect = issue === issues[0] ? "" : `<button class="button-secondary" type="button" data-inspect="${escapeHtml(row.requestId)}">${label("Inspect request")}</button>`;
-      lines.push(`<p class="route-issue">${context}<strong>${label(stages[issue.stage])} · HTTP ${Number(row.statusCode)} × ${Number(issue.count)}</strong> — ${label(requestAdvice({...row, stage:issue.stage}))} ${inspect}</p>`);
-    }
-    for (const change of activity.degraded || []) {
-      const link = change.requestId === latest.requestId && !issues.length ? "" :
-        `<button class="button-secondary" data-inspect="${escapeHtml(change.requestId)}">${label("Details")}</button>`;
-      lines.push(`<p class="route-issue"><strong>${content(change.from)} · HTTP ${Number(change.status)}</strong> → ${content(change.to)} · ${content(change.model)} · ${label("Primary recovery not observed")} ${link}</p>`);
-    }
-    const cases = activity.capabilities || [];
-    if (cases.length > 1) {
-      lines.push(`<details><summary>${label("Observed scenarios")} (${cases.length})</summary>${cases.map(row => `<p>${describe(row)}</p>`).join("")}</details>`);
-    }
+  for (const change of activity.degraded || []) {
+    const link = change.requestId === latest.requestId && !issues.length ? "" :
+      `<button class="button-secondary" data-inspect="${escapeHtml(change.requestId)}">${label("Details")}</button>`;
+    lines.push(`<p class="route-issue"><strong>${content(change.from)} · HTTP ${Number(change.status)}</strong> → ${content(change.to)} · ${content(change.model)} · ${label("Primary recovery not observed")} ${link}</p>`);
   }
-  const markup = lines.join("");
-  if (target.routeMarkup !== markup) {
-    const open = target.querySelector("details")?.open;
-    target.innerHTML = target.routeMarkup = markup;
-    if (open && target.querySelector("details")) target.querySelector("details").open = true;
+  const cases = activity.capabilities || [];
+  if (cases.length > 1) {
+    lines.push(`<details><summary>${label("Observed scenarios")} (${cases.length})</summary>${cases.map(row => `<p>${describe(row, true)}</p>`).join("")}</details>`);
   }
-  target.hidden = !markup;
-  const panel = $("route-inspection");
-  if (panel?.dataset.request && !panel.dataset.round && panel.dataset.request !== latest?.requestId &&
-      !activity?.degraded?.some(item => item.requestId === panel.dataset.request) &&
-      !issues.some(issue => issue.latest.requestId === panel.dataset.request)) {
-    panel.hidden = true;
-    delete panel.dataset.request;
-  }
+  return '<div class="route-activity">' + lines.join("") + '</div>';
 }
 
 function inspectionMarkup(detail, message, id, retry = false) {
@@ -170,6 +109,7 @@ async function inspectRouteRequest(id, reread = false) {
     return;
   }
   panel.hidden = false;
+  window.scrollTo({top:0, behavior:"auto"});
   panel.dataset.request = id;
   panel.textContent = uiLabel("Loading…");
   const probe = await safeGetJson(`${endpoints.requestDetail}/${encodeURIComponent(id)}`);
@@ -178,98 +118,21 @@ async function inspectRouteRequest(id, reread = false) {
   panel.innerHTML = inspectionMarkup(detail, probe.ok ? "Request no longer available" : "Could not read request", id, !probe.ok);
 }
 
-function renderGoalCompass(state) {
-  const healthKnown = typeof state.healthOk === "boolean";
-  const connection = primaryConnection();
-  const providerDone = connection?.state.saved === true;
-  const routingDone = state.proxyRunning === true;
-  const appDone = connection?.state.wired === true;
-  const activity = appDone && routeObservation?.providerId === connection.provider.id ? routeObservation : null;
-  const observed = Boolean(activity?.latest);
-  renderRouteActivity(connection, activity);
-  let current = "";
-
-  if (healthKnown && state.healthOk) {
-    if (!providerDone) current = "provider";
-    else if (!routingDone) current = "routing";
-    else if (!appDone) current = "app";
-    else if (!observed) current = "observe";
-  }
-  for (const [id, done] of [
-    ["provider", providerDone],
-    ["routing", routingDone],
-    ["app", appDone],
-    ["observe", observed],
-  ]) {
-    setGoalStep(id, done ? "done" : id === current ? "current" : "waiting");
-  }
-
-  if (!healthKnown) {
-    setPrimaryGoalAction(
-      "Check readiness",
-      "MoonGate is checking the local gateway before choosing the next safe action.",
-      "refresh",
-      "",
-    );
-  } else if (!state.healthOk) {
-    const detail = state.gatewayDetail || "The local MoonGate service did not answer.";
-    setPrimaryGoalAction(
-      "Retry gateway check",
-      "Restore the local service, then retry the same health check.",
-      "refresh",
-      "",
-      `Blocked: ${detail}`,
-    );
-  } else if (connection?.row.warning) {
-    setPrimaryGoalAction("Retry connection check", "Could not read MoonDesk's connection. Retry before changing configuration.", "refresh", "");
-  } else if (!providerDone) {
-    setPrimaryGoalAction(
-      "Add a provider",
-      "Save a provider for MoonDesk.",
-      "navigate",
-      "providers",
-    );
-  } else if (connection.row.binding.selectionRequired) {
-    setPrimaryGoalAction("Choose a default provider", "Choose a provider for the shared Moon workspace.", "navigate", "bindings");
-  } else if (!connection.state.enabled && appDone) {
-    setPrimaryGoalAction("Resume provider", "The selected provider is paused.", "resume", connection.row.app.id);
-  } else if (!connection.state.enabled) {
-    setPrimaryGoalAction("Review Provider", "The selected provider is paused.", "provider", connection.provider.id);
-  } else if (!routingDone) {
-    setPrimaryGoalAction(
-      "Start routing",
-      "A provider exists. Start the local route before connecting an app.",
-      "start-routing",
-      "",
-    );
-  } else if (connection.row.binding.bindingState === "stale") {
-    setPrimaryGoalAction("Repair Connection", "The saved workspace configuration does not match MoonGate.", "navigate", "bindings");
-  } else if (!appDone) {
-    setPrimaryGoalAction(
-      "Connect an app",
-      "Choose a provider for the shared Moon workspace.",
-      "navigate",
-      "bindings",
-    );
-  } else if (activity?.failed) {
-    setPrimaryGoalAction("Refresh", "Could not read recent requests.", "refresh", "");
-  } else if (activity?.next?.error === "moongate_provider_quota_exhausted" && !activity.next.policy && !activity.next.queue) {
-    setPrimaryGoalAction("View limits", "Check the saved estimate limits and available backups.", "provider", "");
-  } else if (activity?.next?.error && !activity.next.policy && activity.next.queue) {
-    setPrimaryGoalAction("Review connection", "Route blocked", "navigate", "bindings");
-  } else if (!observed) {
-    setPrimaryGoalAction("Refresh", "Connected. Send a message in MoonDesk to see a request here.", "refresh", "");
-  } else {
-    const issue = activity.incidents?.[0];
-    setPrimaryGoalAction("Inspect request", issue ? "Check the failed scenario below." : "Connected",
-      "request", (issue?.latest || activity.latest).requestId);
-  }
+function renderServiceAlert(state) {
+  const target = $("service-alert");
+  if (!target || typeof state.healthOk !== "boolean") return;
+  target.hidden = state.healthOk && state.proxyRunning;
+  if (target.hidden) return;
+  const label = state.healthOk ? "Start routing" : "Retry gateway check";
+  target.innerHTML = '<span>' + escapeHtml(uiLabel(state.healthOk ? "Routing stopped" : "MoonGate unavailable")) +
+    '</span><button type="button">' + escapeHtml(uiLabel(label)) + '</button>';
 }
 
 function renderReadiness(state) {
   const target = $("readiness-cards");
   if (!target) return;
   target.innerHTML = readinessCards
+    .filter(card => card.id !== "requests")
     .map((card) => {
       const item = readinessCardState(card, state);
       return `
@@ -281,7 +144,7 @@ function renderReadiness(state) {
       `;
     })
     .join("");
-  renderGoalCompass(state);
+  renderServiceAlert(state);
 }
 
 function probeData(probe, fallback) {
@@ -308,7 +171,7 @@ function refresh() {
 async function refreshDashboard() {
   invalidateSharedReads();
   const page = activePage;
-  const overviewDetails = page === "overview" && document.querySelector('.overview-details')?.open;
+  const overviewDetails = page === "advanced" && document.querySelector('.overview-details')?.open;
   $("error-box").hidden = true;
   const [healthProbe, statusProbe, proxyProbe, summaryProbe, modelStatsProbe] =
     await Promise.all([
@@ -356,8 +219,8 @@ async function refreshDashboard() {
     renderStackError("model-usage", modelStatsProbe.error);
   }
   const proxyGood = proxyProbe.ok && stateClass(proxyState).includes("good");
-  if ($("proxy-start")) $("proxy-start").disabled = proxyGood;
-  if ($("proxy-stop")) $("proxy-stop").disabled = !proxyGood;
+  $("proxy-start").hidden = proxyGood;
+  $("proxy-stop").hidden = !proxyGood;
   mergeReadinessState({
     healthOk: gatewayGood,
     gatewayDetail: statusProbe.ok ? firstString(status, ["address", "baseUrl", "url"], "Local API ready") : statusProbe.error,
@@ -367,9 +230,8 @@ async function refreshDashboard() {
     totalCost: summary.estimatedRequests === 0 && summary.totalRequests ? null : summary.totalCostUsd ?? summary.costUsd ?? summary.totalCost ?? status.totalCostUsd ?? status.costUsd,
   });
   const panelResults = await Promise.allSettled(pageLoaders(page).map(load => load()));
-  if (page === "overview") await loadPrimaryRouteObservation();
-  if (page === "connections") renderConnectionGraph(bindingRows);
-  renderGoalCompass(readinessState);
+  const failure = panelResults.find(result => result.status === "rejected");
+  if (failure && page === activePage) showError(failure.reason);
   const coreWarningCount = [healthProbe, statusProbe, proxyProbe, summaryProbe, modelStatsProbe]
     .some((probe) => !probe.ok) ? 1 : 0;
   const warningCount = panelResults.reduce((total, result) => {
@@ -386,24 +248,14 @@ async function refreshDashboard() {
 }
 
 function pageLoaders(page) {
-  if (page === "overview") return [() => loadSetupStatus({primaryOnly: true})];
+  if (page === "overview" || page === "connections") return [() => loadSetupStatus({graph:page === "connections"})];
   if (page === "providers") return [loadFrameworks, () => builtinProviderTemplates.length ? Promise.resolve() : loadProviderTemplates()];
-  if (page === "bindings" || page === "connections") return [loadSetupStatus];
   if (page === "usage") return [loadUsageExplorer];
   if (page === "requests") return [ensureRequestExplorer];
   if (page === "suite") return [loadSuite];
   if (page === "operations") return [loadOperations];
-  if (page === "advanced") return [loadSetupDetails, ...($("resilience")?.closest("details")?.open ? [loadResilience] : [])];
+  if (page === "advanced") return [...(document.querySelector(".overview-details")?.open ? [loadConnectionSummary] : []), ...($("resilience")?.closest("details")?.open ? [loadResilience] : [])];
   return [];
-}
-
-async function loadPrimaryRouteObservation() {
-  const connection = primaryConnection();
-  if (!connection?.state.wired || !connection.provider) { routeObservation = null; return; }
-  const {row, provider} = connection;
-  const scope = row.app.providerAppType || row.app.id;
-  const probe = await safeGetJson(endpoint(endpoints.usageLogs, {view: "activity", appType: scope, providerId: provider.id}));
-  routeObservation = {providerId: provider.id, failed: !probe.ok, ...(probe.ok ? probe.data : {})};
 }
 
 function showError(error, heading = "Data refresh failed") {
@@ -464,8 +316,6 @@ function renderConnectionValues() {
   text("gateway-endpoint", base.host);
   text("gateway-port", port);
   text("gateway-port-detail", `${base.protocol.replace(":", "")} on ${base.hostname}`);
-  text("framework-total", compact(frameworkApps.length));
-  text("framework-detail", "AI app types");
   document.querySelectorAll("[data-url-path]").forEach((node) => {
     node.textContent = connectionUrl(node.dataset.urlPath);
   });
@@ -545,7 +395,7 @@ $("proxy-stop")?.addEventListener("click", () => {
   });
 });
 
-$("goal-compass")?.addEventListener("click", event => {
+$("page-overview")?.addEventListener("click", event => {
   const retry = event.target.closest("[data-reread]");
   if (retry) {
     if ($("route-inspection").dataset.round) openLocation();
@@ -556,40 +406,17 @@ $("goal-compass")?.addEventListener("click", event => {
   if (button) inspectRouteRequest(button.dataset.inspect).catch(showError);
 });
 
-$("primary-next-action")?.addEventListener("click", () => {
-  const button = $("primary-next-action");
-  const action = button?.dataset.goalAction || "refresh";
-  if (action === "start-routing") {
-    postJson(endpoints.proxyStart).then(refresh).catch(showError);
-  } else if (action === "request") {
-    inspectRouteRequest(button.dataset.goalTarget).catch(showError);
-  } else if (action === "resume") {
-    button.disabled = true;
-    resumeProvider(button.dataset.goalTarget).catch(showError).finally(() => { button.disabled = false; });
-  } else if (action === "navigate") {
-    navigateToPage(button?.dataset.goalTarget || "overview");
-  } else if (action === "provider") {
-    const connection = primaryConnection();
-    navigateToPage("providers");
-    refresh().then(() => editProvider(connection.row.app.providerAppType || connection.row.app.id, connection.provider.id)).catch(showError);
-  } else {
-    refresh().catch(showError);
-  }
-});
-
-$("bindings-refresh")?.addEventListener("click", () => {
-  refresh().catch(showError);
-});
-
-$("connection-graph-refresh")?.addEventListener("click", () => {
-  refresh().catch(showError);
+$("service-alert")?.addEventListener("click", event => {
+  if (!event.target.closest("button")) return;
+  if (readinessState.healthOk) $("proxy-start").click();
+  else refresh().catch(showError);
 });
 
 document.querySelector(".setup-advanced")?.addEventListener("toggle", (event) => {
   if (event.currentTarget.open) loadSetupDetails().catch(showError);
 });
 $("setup-import-mcp")?.addEventListener("click", () => {
-  postJson(endpoints.mcpImportApps).then(loadSetupStatus).catch(showError);
+  postJson(endpoints.mcpImportApps).then(loadSetupDetails).catch(showError);
 });
 
 $("binding-rows")?.addEventListener("click", (event) => {
@@ -608,11 +435,10 @@ $("binding-rows")?.addEventListener("click", (event) => {
     const provider = row && configuredConnectionProvider(row);
     const providerId = provider?.id || provider?.providerId;
     const scope = row?.app.providerAppType || appType;
-    navigateToPage("providers");
-    refresh().then(() => editProvider(scope, providerId)).catch(showError);
+    openAccount(scope, providerId);
   }
   else if (action === "add-provider") {
-    clearProviderForm(resolveProviderAppScope(appType));
+    startProvider(resolveProviderAppScope(appType));
     renderProviderTemplates();
     navigateToPage("providers");
   }
@@ -752,35 +578,64 @@ $("provider-rows")?.addEventListener("keydown", (event) => {
   editProvider(row.dataset.providerApp, row.dataset.providerId);
 });
 
-function syncSidebarNavIndicator() {
-  const nav = document.querySelector(".sidebar .nav");
-  if (!nav) return;
-  const active = nav.querySelector(".nav-item.active");
-  if (!active) return;
-  let indicator = nav.querySelector(".mg-nav-indicator");
-  if (!indicator) {
-    indicator = document.createElement("span");
-    indicator.className = "mg-nav-indicator";
-    indicator.setAttribute("aria-hidden", "true");
-    nav.prepend(indicator);
+// One splitter for both workspaces. Each orientation keeps its own size.
+function attachDivider(handle) {
+  const pane = handle.parentElement;
+  const media = window.matchMedia("(max-width: 1100px)");
+  let drag = null;
+  const axis = () => media.matches ? "y" : "x";
+  const key = () => "moongate.split." + handle.dataset.resize + "." + axis();
+  const position = event => media.matches ? event.clientY : event.clientX;
+  function set(size, save) {
+    const value = media.matches
+      ? Math.min(Math.max(150, size), Math.max(200, window.innerHeight - 250))
+      : Math.max(320, Math.min(size, pane.clientWidth ? pane.clientWidth - 410 : size));
+    const property = "--split-" + axis();
+    if (size) pane.style.setProperty(property, value + "px");
+    else pane.style.removeProperty(property);
+    if (save) {
+      try { localStorage.setItem(key(), String(size ? value : 0)); } catch {}
+    }
   }
-  const navRect = nav.getBoundingClientRect();
-  const itemRect = active.getBoundingClientRect();
-  if (itemRect.height <= 0 || window.innerWidth <= 760) {
-    indicator.style.opacity = "0";
-    return;
+  function restore() {
+    let value = 0;
+    try { value = Number(localStorage.getItem(key())); } catch {}
+    set(value, false);
   }
-  indicator.style.height = `${Math.max(20, itemRect.height - 12)}px`;
-  indicator.style.transform = `translateY(${itemRect.top - navRect.top + 6}px)`;
-  indicator.style.opacity = "1";
+  const current = () => media.matches ? pane.firstElementChild.offsetHeight : pane.firstElementChild.offsetWidth;
+  handle.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    handle.setPointerCapture(event.pointerId);
+    drag = {offset: position(event) - current(), id:event.pointerId};
+  });
+  handle.addEventListener("pointermove", event => {
+    if (drag?.id === event.pointerId) set(position(event) - drag.offset, false);
+  });
+  handle.addEventListener("lostpointercapture", () => {
+    if (drag) set(current(), true);
+    drag = null;
+  });
+  handle.addEventListener("dblclick", () => set(0, true));
+  handle.addEventListener("keydown", event => {
+    const keys = media.matches ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+    if (keys.includes(event.key)) set(current() + (keys[0] === event.key ? -24 : 24), true);
+    else if (event.key === "Home" || event.key === "Enter") set(0, true);
+    else return;
+    event.preventDefault();
+  });
+  media.addEventListener("change", restore);
+  restore();
 }
 
+document.querySelectorAll(".pane-divider").forEach(attachDivider);
+
 function goToPage(page, preserveHash = false) {
+  if (page === "bindings") page = "overview";
   const target = document.querySelector(`[data-page-view="${page}"]`);
   if (!target) return;
   activePage = page;
   const inspection = $("route-inspection");
-  if (!preserveHash && inspection?.dataset.round) {
+  if (!preserveHash && inspection) {
     delete inspection.dataset.round;
     delete inspection.dataset.request;
     inspection.hidden = true;
@@ -790,29 +645,34 @@ function goToPage(page, preserveHash = false) {
     node.classList.toggle("active", node === target);
   });
   document.querySelectorAll("[data-page]").forEach((node) => {
-    const parent = ["connections", "connect"].includes(page) ? "bindings" : ["operations", "suite", "guide"].includes(page) ? "advanced" : page === "transcripts" ? "requests" : page;
+    const parent = ["connections", "connect"].includes(page) ? "overview" : ["operations", "suite", "guide"].includes(page) ? "advanced" : page === "transcripts" ? "requests" : page;
     const active = node.dataset.page === parent;
     node.classList.toggle("active", active);
     if (active) node.setAttribute("aria-current", "page");
     else node.removeAttribute("aria-current");
   });
-  requestAnimationFrame(syncSidebarNavIndicator);
   text("page-title", target.dataset.pageTitle || page);
-  text("page-subtitle", target.dataset.pageSubtitle || "");
-  if ($("page-subtitle")) $("page-subtitle").hidden = !target.dataset.pageSubtitle;
   const returnNav = $("context-return");
   if (returnNav) {
     const parent = ["operations", "suite", "guide"].includes(page) ? "advanced" : page === "transcripts" ? "requests" : "";
     returnNav.hidden = !parent;
     returnNav.dataset.goto = parent;
-    returnNav.textContent = uiLabel(parent === "advanced" ? "Back to Advanced" : "Back to Requests");
+    returnNav.textContent = uiLabel(parent === "advanced" ? "Back to Settings" : "Back to Activity");
   }
   if (!preserveHash && window.location.hash !== `#${page}`) history.replaceState(null, "", `#${page}`);
   window.scrollTo({ top: 0, behavior: "auto" });
   if (dashboardStarted) refresh().catch(showError);
 }
 
+function openAccount(scope, id) {
+  navigateToPage("providers");
+  refreshInFlight.then(() => {
+    if (activePage === "providers") editProvider(scope, id);
+  }).catch(showError);
+}
+
 function navigateToPage(page) {
+  if (page === "bindings") page = "overview";
   if (!document.querySelector(`[data-page-view="${page}"]`)) return;
   if (window.location.hash !== `#${page}`) history.pushState(null, "", `#${page}`);
   goToPage(page);
@@ -826,6 +686,20 @@ document.querySelector(".nav")?.addEventListener("click", (event) => {
 });
 
 document.addEventListener("click", (event) => {
+  const account = event.target.closest("[data-account]");
+  if (account) {
+    openAccount(account.dataset.scope, account.dataset.account);
+    return;
+  }
+  const linkApp = event.target.closest("[data-connection]");
+  if (linkApp) {
+    const app = frameworkApps.find(a => a.id === linkApp.dataset.connection);
+    if (app?.bindingMode === "manual") return navigateToPage("connect");
+    if (app) preferredBindingProvider = {scope:app.providerAppType || app.id, focus:true};
+    navigateToPage("overview");
+    return;
+  }
+  if (event.target.closest("[data-refresh]")) return refresh().catch(showError);
   const direct = event.target.closest("[data-direct-scope]");
   if (direct) {
     direct.disabled = true;
@@ -892,7 +766,6 @@ function openLocation() {
   read();
 }
 window.addEventListener("hashchange", openLocation);
-window.addEventListener("resize", () => requestAnimationFrame(syncSidebarNavIndicator));
 
 initProviderAppSelect();
 initUsageAppSelect();
@@ -907,8 +780,16 @@ renderConnectionValues();
 openLocation();
 
 $("provider-clear")?.addEventListener("click", () => {
-  clearProviderForm($("provider-app").value);
+  startProvider($("provider-app").value);
 });
+$("provider-close")?.addEventListener("click", closeProvider);
+$("request-close")?.addEventListener("click", () => {
+  const id = requestSelectedId;
+  clearRequestSelection();
+  updateRequestControls();
+  Array.from(document.querySelectorAll("[data-request-id]")).find(el => el.dataset.requestId === id)?.focus();
+});
+$("request-more")?.addEventListener("click", () => setExtraFilters($("request-extra").hidden));
 
 $("provider-app")?.addEventListener("change", () => {
   switchProviderAppScope($("provider-app").value);
@@ -1001,8 +882,8 @@ async function scheduleDashboardRefresh() {
   );
   if (interval === 0) return;
   setTimeout(async () => {
-    const editingBinding = activePage === "bindings" && (bindingBusy.size || bindingPlanBusy ||
-      document.querySelector('#binding-rows details[open], #binding-rows select:focus'));
+    const editingBinding = activePage === "overview" && (bindingBusy.size || bindingPlanBusy ||
+      document.querySelector('#binding-rows .connection-item details[open], #binding-rows select:focus'));
     if (!document.hidden && !editingBinding && !["operations", "advanced", "transcripts", "requests"].includes(activePage)) {
       await refresh().catch(showError);
     }

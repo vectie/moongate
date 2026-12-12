@@ -29,16 +29,58 @@ function connectionState(row, provider, runtime = readinessState) {
   return {saved, enabled, selected, wired, tested, running, ready, label, tone, test};
 }
 
-function primaryConnection() {
-  const row = bindingRows.find(row => row.app.id === "moondesk");
-  if (!row) return null;
-  const provider = configuredConnectionProvider(row);
-  return {row, provider, state: connectionState(row, provider)};
-}
-
 function configuredConnectionProvider(row) {
   return row.providers.find(p => (p.builtIn !== true || row.binding.bound) &&
     (p.id || p.providerId) === row.binding.currentProviderId)
     || row.providers.find(p => p.builtIn !== true && p.enabled !== false)
     || row.providers.find(p => p.builtIn !== true);
+}
+
+// A candidate may help the user get started, but is not a saved connection.
+function connectionFacts(row) {
+  const {app, binding} = row;
+  const scope = app.providerAppType || app.id;
+  const provider = configuredConnectionProvider(row);
+  const state = connectionState(row, provider);
+  const wired = !row.warning && binding.installed && state.wired;
+  const selected = wired ? provider : null;
+  const next = wired ? binding.next : null;
+  const first = next && !next.policy && !next.error && state.running ? next.first : null;
+  const different = !!first && first.id !== selected.id;
+  const latest = wired ? row.activity?.latest : null;
+  const sent = latest?.providerId && latest.providerId !== "unknown" ? latest : null;
+  return {scope, state, selected, next, first, different, sent};
+}
+
+function connectionGroups(rows) {
+  return bindingGroups(rows).map(group => {
+    const row = group.find(item => item.binding.installed && !item.warning) || group[0];
+    const mixed = group.some(item => item.warning !== row.warning ||
+      item.binding.bindingState !== row.binding.bindingState || item.binding.installed !== row.binding.installed);
+    return {row, group, mixed, names:group.map(item => item.app.label).join(" + "),
+      absent:group.every(item => !item.warning && !item.binding.installed && item.app.detectionSupported !== false)};
+  });
+}
+
+function connectionSections(rows, render, expanded) {
+  const groups = connectionGroups(rows);
+  const unavailable = groups.filter(item => item.absent);
+  return groups.filter(item => !item.absent).map(render).join("") + (!unavailable.length ? "" :
+    `<details class="other-apps" ${expanded ? "open" : ""}><summary>${escapeHtml(uiLabel("Other supported apps"))}</summary>
+      ${unavailable.map(render).join("")}</details>`);
+}
+
+function providerCaption(provider) {
+  const model = provider.modelMapping?.defaultModel || provider.model;
+  const billing = provider.billing || provider.billingSource || provider.settingsConfig?.billingSource;
+  return content(provider.name || provider.id) + (model ? " · " + content(model) : "") +
+    (billing && billing !== "unknown" ? " · " + escapeHtml(billingLabel(billing)) : "");
+}
+
+function priorityNotice(facts) {
+  if (!facts.different) return "";
+  const {first, selected} = facts;
+  const plan = (selected.billingSource || selected.settingsConfig?.billingSource) === "plan";
+  return `<p class="priority-notice">${escapeHtml(uiLabel(plan && first.billing === "metered"
+    ? "A pay-per-use account goes before your plan." : "Queue priority overrides the default."))}</p>`;
 }

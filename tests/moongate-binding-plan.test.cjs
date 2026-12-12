@@ -56,6 +56,37 @@ test('manual checks and saved credentials are separate from active wiring',()=>{
  row.binding.takeoverEnabled=false;
  assert.equal(h.run("connectionState(rows[0],configuredConnectionProvider(rows[0])).label"),"Needs repair");
 });
+test('graph separates a candidate, a saved default, priority and actual delivery',()=>{
+ const h=harness();
+ h.run(fs.readFileSync(path.join(process.env.MOONGATE_TEST_ROOT || path.resolve(__dirname,'..'),'public/assets/moongate-connections.js'),'utf8'));
+ h.run(`const readinessState={healthOk:true,proxyRunning:true};
+   const savedProviderTestResult=()=>null, content=String, billingLabel=String, routeTime=()=>'noon'`);
+ const graph={querySelectorAll:()=>[],querySelector:()=>null};
+ h.nodes.set('connection-graph-routes',graph);
+ const row=h.rows[0];
+ row.binding.bound=false;
+ row.providers[0].billingSource='plan';
+ const first={id:'priority',name:'Metered',billing:'metered'};
+ row.providers.push(first);
+ row.binding.next={queue:true,first};
+ const paint=()=>{h.run('renderConnectionGraph([rows[0]])');return graph.innerHTML};
+ assert.doesNotMatch(paint(),/route-line solid|Default provider|First choice|Last sent to/);
+ Object.assign(row.binding,{bound:true,currentProviderId:'new'});
+ assert.match(paint(),/Default provider/);
+ assert.match(paint(),/pay-per-use account goes before your plan/);
+ assert.match(paint(),/First choice/);
+ assert.doesNotMatch(paint(),/Last sent to/);
+ row.activity={latest:{providerId:'priority',model:'actual'}};
+ assert.match(paint(),/First choice · Last sent to/);
+ assert.match(paint(),/route-line solid observed/);
+ row.binding.next={policy:true,first};
+ assert.doesNotMatch(paint(),/First choice/);
+ row.activity.latest.providerId='unknown';
+ assert.doesNotMatch(paint(),/Last sent to/);
+ row.warning=true;
+ assert.doesNotMatch(paint(),/route-line solid|Default provider/);
+});
+
 test('paused, missing choice and stale files lead to different app actions',()=>{
  const h=harness();
  h.run(fs.readFileSync(path.join(process.env.MOONGATE_TEST_ROOT || path.resolve(__dirname,'..'),'public/assets/moongate-connections.js'),'utf8'));
@@ -67,7 +98,8 @@ test('paused, missing choice and stale files lead to different app actions',()=>
  assert.equal(state().wired,true);
  assert.equal(state().ready,false);
  assert.equal(state().label,'Provider paused');
- assert.match(actions(),/Resume provider/);
+ assert.match(h.run("connectionRecovery(connectionFacts(rows[0]), 'a')"),/Resume provider/);
+ assert.doesNotMatch(actions(),/Resume provider/);
  Object.assign(row.binding,{bound:false,bindingState:'stale'});
  assert.equal(state().label,'Needs repair');
  assert.match(actions(),/Repair Connection/);
@@ -94,13 +126,14 @@ test('workspace plans merge equivalent requests and reject a conflict before wri
  assert.equal(h.calls.length,1);
 });
 test('shipped dashboard click handler stages from actual app row and mounts controls',()=>{
- const h=harness();h.nodes.delete('binding-change-plan');let listener;
- h.nodes.set('binding-rows',{addEventListener:(type,fn)=>{if(type==='click')listener=fn},closest:()=>({insertAdjacentElement:(_,panel)=>h.nodes.set(panel.id,panel)})});
+ const h=harness();let listener;
+ h.nodes.set('binding-rows',{addEventListener:(type,fn)=>{if(type==='click')listener=fn}});
  const dashboard=fs.readFileSync(path.join(process.env.MOONGATE_TEST_ROOT || path.resolve(__dirname,'..'),'public/assets/moongate.js'),'utf8');
  const start=dashboard.indexOf('$("binding-rows")?.addEventListener');
  const end=dashboard.indexOf('$("usage-apply")',start);
  h.run(dashboard.slice(start,end));
  listener({target:{closest:()=>({dataset:{app:'a',bindingAction:'stage'}})}});
  assert.equal(h.state()[0].app.id,'a');assert.equal(h.calls.length,0);
+ assert.equal(h.panel.hidden,false);
  assert.ok(h.nodes.get('binding-change-plan').children.find(n=>n.textContent==='Apply staged changes'));
 });
