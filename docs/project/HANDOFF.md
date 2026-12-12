@@ -1,5 +1,54 @@
 # MoonGate project handoff
 
+## Trustworthy routing — 2026-12-12
+
+See the [five phases and qualification record](IMPLEMENTATION_2026-12-12.md).
+Use [the UI guide](../UI_GUIDE.md) for the current sequence. Earlier notes
+below describe the baseline or individual machines, not release attestations.
+
+- Never settle an attempt on first byte, role frame, or HTTP 200. The stream
+  pump needs a protocol outcome; dispatching a tool is not execution. A
+  failed fallback can also reach the final error handler: settle only once.
+- Retain upstream evidence before translation invents a model or zero usage.
+  Sort equal timestamps by append order, not UUID. Classify tool results by
+  the current turn rather than any old tool message in the transcript.
+- MoonDesk and MoonClaw share a write target but have distinct prerequisites.
+  An expected address without working takeover is not a verified connection.
+  Re-read after partial writes. Do not refresh away an open action menu.
+- After changing instances, an old tab can hold a stale control token.
+  Refresh a rejected gateway read once only for the explicit control error.
+  Never automatically replay writes, provider tests or upstream 401s.
+- The overview reads a bounded projection of proxy requests. Do not replace
+  it with automatic model checks, imported sessions or a window-local flag.
+  Rebuild the Lepusa preview manifest after changes to the Rabbita shell.
+
+## MoonGate product review — 2026-12-12
+
+See the [MoonGate findings and acceptance cases](MOONGATE_REVIEW_2026-12-12.md)
+and [work-system review](WORK_SYSTEM_REVIEW_2026-12-12.md). Source review only,
+not a fix or fresh live qualification. Two pitfalls to address first:
+Chat/Responses streaming can credit success before a valid terminal outcome;
+MoonDesk and MoonClaw in one workspace share the provider manifest removed
+by either disconnect action. Keep actual traffic separate from a window's
+manual test and never infer MoonDesk origin from the shared scope alone.
+
+## Local MoonSuite Codex Pro route, 2026-12-07
+
+- The desktop route at `127.0.0.1:15724` and the saved-workspace route at
+  `127.0.0.1:15723` select `codex-pro` for the shared `openclaw` provider
+  scope. Both managed LaunchAgents use `gpt-6.2-sol` and set
+  `MOONGATE_OPENCLAW_CODEX_REASONING_EFFORT=high`. Each instance imports
+  the matching signed-in Codex CLI account through the existing OAuth flow.
+- The daemon applies the configured reasoning effort to OpenClaw's Codex OAuth
+  traffic after protocol translation. Some clients send `none`, which
+  GPT-6.2 Sol rejects. A test against the Responses route sent `none` and the
+  upstream completion reported `high`. Live streaming Chat Completions worked
+  on both installed routes. Codex upstream requires `stream: true`.
+- Use the build artifact reported by `moon build`. The unqualified
+  `_build/native/release/build/cmd/main/main.exe` path may still hold an older
+  executable. The managed LaunchAgents now point to the separately named
+  `moongate-sol-high` binary next to the previous one.
+
 ## Pure-UI provider audit & UX fixes (Suanli `glm-5.3.flash`) — 2026-11-25
 
 Completed a pure-UI setup & live audit for `Suanli GLM-5.3 Flash` (`https://suanli.kechuangfuwu.com:8443/user/v1`, `glm-5.3.flash`, `openai_chat`, `openclaw` shared scope) and fixed the discovered frontend pitfalls:

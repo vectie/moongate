@@ -5,11 +5,10 @@ MoonGate sits between AI apps on your Mac and AI providers. An app sends its req
 If you are new to MoonGate, use this order:
 
 1. Open **Providers**, choose a preset, enter the provider's API key or use OAuth, choose a model, and **Save Provider**.
-2. Run **Test Provider**, then choose **Connect app**. The default scope serves MoonDesk and other Moon apps.
-3. In **Apps → List**, choose the provider and **Connect App**. MoonGate writes and reads back that app's real configuration.
-4. Open **Apps → Graph** for the final check. Green requires a saved, available provider with a recent matching successful test, verified app wiring, and running routing.
-5. If an app says **Manual setup**, use **Apps → Manual setup** and enter the shown address in that app yourself.
-6. Return to **Overview**, then use **Requests** or **Usage** to verify real traffic.
+2. Choose **Connect app** or open **Apps → List**. **Test Provider** is optional; it runs an inference and may use quota.
+3. Choose the provider and **Connect App**. MoonDesk and MoonClaw in one workspace share a choice. Expand the impact note to check service and workspace configuration. Disconnecting the workspace does not edit Codex.
+4. Check **Apps → Graph** for configuration and the separate manual-test result. For manual clients, copy the address from **Apps → Manual setup** into the client.
+5. Send a message from your app. **Overview → Inspect request** shows the relevant model round. **Requests** retains individual records and **Usage** shows totals.
 
 ## What each page is for
 
@@ -22,7 +21,17 @@ drafts use explicit reloads. Provider changes preserve unsaved form edits.
 
 ### Overview
 
-Use Overview to answer: “Is MoonGate ready?” It shows whether the local MoonGate service and AI routing are running, the provider or model currently reported by the route, request and spend totals, and a readiness checklist.
+Overview separates the current connection and default model from recent work.
+**Shared Moon apps route** is not proof that a particular app sent a request.
+**Latest request** is a retained proxy round, even if a different model was
+requested or the window was reopened. An arrow shows a difference between the
+requested model and the logged model. Open **Inspect request** to distinguish
+the forwarded model from the upstream-reported one. Missing evidence does not
+mean the app is idle or an account has quota.
+
+Repeated failures show a count and a next step. A later success in a different
+model, streaming mode or tool scenario does not clear them. Expand **Observed
+scenarios** to compare the most recent results. Nothing on this page calls a model.
 
 - **Start Routing** lets AI apps send requests through MoonGate.
 - **Stop Routing** stops that request path without closing the UI.
@@ -40,7 +49,7 @@ Use App Bindings after configuring a provider. It separates four facts that were
 
 - **Installed** means MoonGate found the app on this Mac.
 - **Not connected** means MoonGate has not verified that the app points to it.
-- **Connected** means MoonGate wrote the app configuration and read back the expected local address.
+- **Connected** means the saved wiring was read back, the chosen provider is available for routing and the local route is running. This does not certify the upstream.
 - **Manual setup** means MoonGate does not yet have a safe automatic configuration writer for that app.
 
 MoonDesk, MoonClaw, Codex, and Claude Desktop support automatic binding. MoonDesk appears first and consumes providers from the shared OpenClaw scope through its initialized MoonClaw runtime. MoonBook and MoonTown have explicit manual setup entries; their template availability does not claim automatic installation detection or binding.
@@ -70,7 +79,7 @@ them. Expansion is retained during refresh.
 
 Use Providers to add, edit, test, delete, or pause an upstream provider account. It never claims to connect an app.
 
-The table shows credentials, availability, and the saved configuration's last test. **Test Provider** requires completed model output, not just HTTP 200. It reports HTTP status, model, latency and time. Changing the endpoint, protocol, model or credentials requires another test. Renaming, notes, and pausing do not. Results stay in this window until reload, without a forced expiry or background paid retest. After external credential changes, test again. General historical health cannot turn the graph green.
+The table shows credentials, availability, and the saved configuration's last test. **Test Provider** requires completed model output, not just HTTP 200. It reports HTTP status, model, latency and time. Changing the endpoint, protocol, model or credentials invalidates that test. Renaming, notes, and pausing do not. Results stay in this window until reload, without a forced expiry or background paid retest. After external credential changes, test again. An empty test state never means the app is disconnected.
 
 After saving an OpenAI-compatible or Anthropic API-key provider, use **Refresh models** to fetch its model IDs with the key already held by MoonGate. Choose an ID to fill **Default Model**, then use **Save Provider** to retain it. Save changed connection settings before discovery. OAuth-managed and Gemini Native providers retain manual model entry. Empty, unsupported, and unavailable catalogs leave the model unchanged and can be retried. Catalog discovery does not test inference, certify availability, change the active provider, or bind an app; **Test Provider** and **App Bindings** remain separate actions.
 
@@ -99,7 +108,17 @@ Templates fill non-secret configuration fields. API keys stay separate and are s
 
 ### Requests
 
-Use Requests to inspect individual AI calls. A request may show the provider, model, HTTP result, input and output token counts, reused-input counts, latency, and estimated cost.
+One request is a model round, not a completed user task. **HTTP status** and
+**Model outcome** can disagree: a stream can fail after HTTP 200. **Tool call
+returned** means the model proposed a call; **Tool result sent** means a request
+contained a result, not that the task succeeded. **First event** can be a role
+frame. **First output** is meaningful text or tool data. **Duration** ends at
+MoonGate, not when the client finishes rendering.
+
+Details show API, OAuth or ACP access, routing changes, earlier attempts and
+available usage. Open **Request metadata** for IDs and token counts. Unknown
+cost is not zero, and an API price estimate is not a bill or subscription
+balance. Historical rows without protocol evidence do not prove completion.
 
 Open **Investigation** to keep selected details and notes, save/reopen an
 investigation, or choose another review and **Merge saved review into collection**.

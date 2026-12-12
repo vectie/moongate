@@ -1,9 +1,12 @@
 # Stage app connection changes
 
-In the gateway dashboard Setup app table, choose an existing enabled provider
-and press **Stage change** on each installed automatic-binding app. The staged
-connections panel shows the old and proposed provider for each app. Staging
-makes no request and never retains provider credential fields.
+In **Apps → List**, choose a saved provider and **More → Stage change**.
+Stage once per configuration target. MoonDesk and MoonClaw in the same workspace
+share one provider entry and one disconnect. Expand their impact note before
+changing it; service prerequisites can differ. Equivalent choices collapse;
+conflicting choices for the same target are rejected before a write. Codex
+and Claude Desktop remain independent. Staging does not test a model, change
+any client file or copy credentials.
 
 **Apply staged changes** re-reads app/provider configuration and applies the
 reviewed changes in order through the existing binding endpoint. It stops on
