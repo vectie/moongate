@@ -167,6 +167,7 @@ async test "usage service owns usage report json without gateway" {
   )
   let request_id = usage.stats.request_logs[0].request_id
   json_inspect(usage.summary_json(app_type=Some("codex")), content={
+    "estimatedRequests": 0,
     "totalRequests": 1,
     "totalCost": "0.000000",
     "totalInputTokens": 2,

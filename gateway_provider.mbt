@@ -1008,7 +1008,10 @@ fn ProxyService::add_provider_target(
 ) -> Unit {
   ignore(add_to_live)
   let provider_id = target.provider_id
-  self.provider_router.upsert_provider(target)
+  self.provider_router.upsert_provider({
+    ..target,
+    revision: Some(generate_request_log_id()),
+  })
   if !provider_app_is_additive(app_type) {
     if target.enabled &&
       self.provider_router.current_provider_id(app_type) is None {
@@ -1081,8 +1084,18 @@ fn ProxyService::update_provider_target(
     ignore(self.provider_router.delete_provider(app_type, original_provider_id))
   }
   let updated_target = match existing_provider {
-    Some(existing) => provider_preserve_hidden_update_fields(target, existing)
-    None => target
+    Some(existing) => {
+      let next = provider_preserve_hidden_update_fields(target, existing)
+      {
+        ..next,
+        revision: if next.same_route(existing) {
+          existing.revision
+        } else {
+          Some(generate_request_log_id())
+        },
+      }
+    }
+    None => { ..target, revision: Some(generate_request_log_id()), }
   }
   self.provider_router.upsert_provider(updated_target)
   if was_current {

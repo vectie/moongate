@@ -510,6 +510,7 @@ fn ProxyService::moon_apply_import_providers(
       }
       let target = {
         ..parsed_target,
+        revision: json_non_empty_string_from_map(provider_obj, "routeRevision"),
         provider_id: if parsed_target.provider_id.is_empty() {
           provider_id
         } else {

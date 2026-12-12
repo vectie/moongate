@@ -11,7 +11,6 @@ function renderStack(id, rows, labelKeys) {
   for (const row of rows.slice(0, 8)) {
     const name = firstString(row, labelKeys);
     const requests = number(row.requests ?? row.requestCount ?? row.totalRequests ?? row.count);
-    const cost = row.costUsd ?? row.totalCostUsd ?? row.totalCost ?? row.cost ?? 0;
     const div = document.createElement("div");
     div.className = "row-card";
     div.innerHTML = `
@@ -19,7 +18,7 @@ function renderStack(id, rows, labelKeys) {
         <strong>${escapeHtml(name)}</strong>
         <small>${compact(requests)} requests</small>
       </div>
-      <strong>${money(cost)}</strong>
+      <strong>${escapeHtml(estimateSummary(row))}</strong>
     `;
     target.appendChild(div);
   }
@@ -72,13 +71,19 @@ function renderTrends(rows) {
   }
 }
 
+function estimateSummary(summary) {
+  const total = Number(summary.totalRequests ?? summary.requestCount ?? summary.requests ?? summary.count ?? 0);
+  const count = summary.estimatedRequests;
+  const cost = summary.totalCostUsd ?? summary.totalCost ?? summary.costUsd ?? summary.cost;
+  if (cost == null || (total && count === 0)) return uiLabel("Unavailable");
+  return money(cost) + (count != null && count < total ? " (" + count + "/" + total + ")" : "");
+}
+
 function updateTotals(summary, stats) {
   const totalRequests =
     summary.totalRequests ?? summary.requests ?? summary.requestCount ?? stats.total_requests ?? stats.totalRequests ?? 0;
-  const totalCost =
-    summary.totalCostUsd ?? summary.costUsd ?? summary.totalCost ?? stats.totalCostUsd ?? stats.costUsd ?? 0;
   text("request-total", compact(totalRequests));
-  text("cost-total", money(totalCost));
+  text("cost-total", estimateSummary(summary));
 }
 
 function updateUsageMetrics(summary) {
@@ -88,7 +93,7 @@ function updateUsageMetrics(summary) {
     number(summary.totalInputTokens) + number(summary.totalOutputTokens),
   );
   text("usage-filter-requests", compact(summary.totalRequests ?? summary.requests ?? 0));
-  text("usage-filter-cost", money(summary.totalCostUsd ?? summary.totalCost ?? 0));
+  text("usage-filter-cost", estimateSummary(summary));
   text("usage-filter-tokens", compact(totalTokens));
   text("usage-filter-cache", percent(summary.cacheHitRate ?? 0));
 }
@@ -216,6 +221,7 @@ function requestScenario(row) {
 }
 
 function requestAdvice(row) {
+  if ((row.route?.selectionError || row.reason || "").endsWith("provider_quota_exhausted")) return "Check the saved estimate limits and available backups.";
   if (row.statusCode === 429) return "Check quota and rate limits before retrying.";
   if ([401, 403].includes(row.statusCode)) return "Check the provider credentials and model access.";
   if (row.route?.selectionError || row.stage === "routing") return "Check the selected provider and fallback queue.";
@@ -225,27 +231,45 @@ function requestAdvice(row) {
 }
 
 function requestEstimate(row) {
-  if (row.route && (row.route.usageReported !== true || row.route.access !== "api" ||
+  if (row.route && (row.route.usageReported !== true || row.route.access !== "api" || row.route.billing === "plan" ||
       (!row.route.pricingKnown && !(Number(row.totalCostUsd) > 0)))) return "Unavailable";
   return requestMeasure(row.totalCostUsd);
 }
 
-// On-screen evidence only. Keep saved comparisons and exports on their stable allowlist.
+function billingLabel(source) {
+  return uiLabel(({plan:"Subscription or plan",metered:"Pay per use"})[source] || "Unknown");
+}
+function previousAttempts(row) {
+  const attempts = row.route?.attempts;
+  return Array.isArray(attempts) ? attempts.filter(a => a.providerId !== row.providerId) : [];
+}
+
+function requestStage(row) {
+  if (row.route?.selectionError) return "routing";
+  if (row.route?.outcome) return row.isStreaming ? "stream" : "response";
+  return row.route && row.statusCode >= 400 ? "upstream" : null;
+}
+
 function requestRouteFields(row) {
   const trace = row.route;
   if (!trace) return [];
   const fields = [["Model outcome", requestResult(row)]];
   const add = (label, value) => fields.push([label, requestValue(value)]);
-  if ((row.errorMessage || row.statusCode >= 400) && trace.outcome !== "cancelled") add("Next step", uiLabel(requestAdvice(row)));
+  if ((row.errorMessage || row.statusCode >= 400 || trace.selectionError) && trace.outcome !== "cancelled") {
+    const stage = requestStage(row);
+    if (stage) add("Stage", uiLabel(({routing:"Routing",stream:"Stream",response:"Response",upstream:"Upstream"})[stage]));
+    add("Next step", uiLabel(requestAdvice(row)));
+  }
   add("Scenario", requestScenario({workload: trace.workload, streaming: row.isStreaming}));
+  add("Billing source", billingLabel(trace.billing));
   add("Access", ({api:"API", oauth:"OAuth", acp:"ACP"})[trace.access]);
   const reasons = {selected: "Selected provider", policy: "Routing policy active", queue: "Fallback queue active", failover: "Switched provider"};
   if (trace.reason) add("Routing", uiLabel(reasons[trace.reason] || "Unknown"));
   if (trace.selectionError) add("Selection error", trace.selectionError);
   if (trace.blockedFallback) add("Blocked billing change", trace.blockedFallback);
   if (trace.selectedProvider && trace.selectedProvider !== row.providerId) add("Selected provider", trace.selectedProvider);
-  if (Array.isArray(trace.attempts)) for (const attempt of trace.attempts) {
-    add("Previous attempt", [attempt.providerId, attempt.access, attempt.model, attempt.status].filter(Boolean).join(" · "));
+  for (const attempt of previousAttempts(row)) {
+    add("Previous attempt", [attempt.providerId, attempt.access, attempt.billing && billingLabel(attempt.billing), attempt.model, attempt.status].filter(Boolean).join(" · "));
   }
   add("Default model", trace.defaultModel);
   add("Requested model", trace.explicitModel ? row.requestModel : uiLabel("Default"));
@@ -265,6 +289,20 @@ function requestRouteFields(row) {
 
 // Explicit allowlist shared by detail rendering, CSV and the readable report.
 // Never serialize the response object: it may contain raw errors or future secrets.
+function requestEvidence(row) {
+  const trace = row.route || {};
+  return [
+    ["Model outcome", requestValue(trace.outcome)],
+    ["Stage", requestValue(requestStage(row))],
+    ["Selected provider", requestValue(trace.selectedProvider)],
+    ["Previous attempts", requestValue(previousAttempts(row)
+      .map(a => [a.providerId,a.access,a.billing,a.status].filter(Boolean).join(" ")).join("; ") || null)],
+    ["Access",requestValue(trace.access)], ["Billing source",requestValue(trace.billing)],
+    ["Forwarded model",requestValue(trace.sentModel)], ["Reported model", requestValue(trace.reportedModel)],
+    ["First event ms",requestMeasure(trace.firstEventMs)],
+  ];
+}
+
 function requestSafeFields(row) {
   return [
     ["Request ID", requestValue(row.requestId)],
@@ -286,11 +324,12 @@ function requestSafeFields(row) {
     ["Duration ms", requestMeasure(row.durationMs)],
     ["Streaming", requestValue(row.isStreaming)],
     ["Data source", requestValue(row.dataSource)],
+    ...requestEvidence(row),
   ];
 }
 
 function requestDetailMarkup(detail, message) {
-  const fields = detail ? requestSafeFields(detail) : [["Status", message]];
+  const fields = detail ? requestSafeFields(detail).slice(0, -requestEvidence(detail).length) : [["Status", message]];
   const render = entries => entries.map(([label, value]) =>
     `<div><span>${escapeHtml(uiLabel(label))}</span><strong>${escapeHtml(value === "Unavailable" ? uiLabel(value) : value)}</strong></div>`
   ).join("");
@@ -565,12 +604,14 @@ function serializeRequestReview(observations, annotations) {
   if (!observations.length) return null;
   const ids = new Set(observations.map(entry => entry.id));
   const hasNotes = annotations.summary !== "" || annotations.notes.length > 0;
+  const extra = requestEvidence({}).length;
+  const extended = observations.some(entry => entry.fields.slice(-extra).some(([,v]) => v !== "Unavailable"));
   return JSON.stringify({
-    schema: hasNotes ? "moongate.request-review.v2" : requestReviewSchema, scope: requestReviewScope,
-    ...(hasNotes ? { annotations } : {}),
+    schema: extended ? "moongate.request-review.v3" : hasNotes ? "moongate.request-review.v2" : requestReviewSchema, scope: requestReviewScope,
+    ...(hasNotes || extended ? { annotations } : {}),
     observations: observations.map(entry => ({
       id: entry.id, observedAt: entry.observedAt, page: entry.page, query: entry.query,
-      fields: entry.fields.map(([label, value]) => [label, value]),
+      fields: extended ? entry.fields : entry.fields.slice(0, -extra),
     })),
     comparison: { baselineId: ids.has(requestComparisonBaseline) ? requestComparisonBaseline : "",
       candidateId: ids.has(requestComparisonCandidate) ? requestComparisonCandidate : "",
@@ -598,30 +639,32 @@ function parseRequestReview(contents) {
   let document;
   try { document = JSON.parse(contents.replace(/^\uFEFF/, "")); }
   catch { fail("Could not read JSON. Choose a file saved with Save review JSON."); }
-  const annotated = document?.schema === "moongate.request-review.v2";
+  const extended = document?.schema === "moongate.request-review.v3";
+  const annotated = extended || document?.schema === "moongate.request-review.v2";
   if (!exactKeys(document, annotated ? ["schema", "scope", "observations", "comparison", "annotations"] : ["schema", "scope", "observations", "comparison"])
       || (!annotated && document.schema !== requestReviewSchema) || document.scope !== requestReviewScope) {
-    fail("Unsupported review format. Choose a file saved with Save review JSON (version 1 or 2).");
+    fail("Unsupported review format. Choose a file saved with Save review JSON (versions 1–3).");
   }
   const observations = document.observations;
   if (!Array.isArray(observations) || observations.length < 1 || observations.length > requestCollectionLimit) {
     fail("A review must contain between 1 and 100 selected observations.");
   }
   const labels = requestSafeFields({}).map(([label]) => label), ids = new Set();
+  const missing = extended ? [] : requestEvidence({});
   const normalized = observations.map(entry => {
     if (!exactKeys(entry, ["id", "observedAt", "page", "query", "fields"])
         || typeof entry.id !== "string" || !entry.id.trim() || ids.has(entry.id)
         || typeof entry.query !== "string" || !Number.isSafeInteger(entry.page) || entry.page < 0 || entry.page >= Number.MAX_SAFE_INTEGER
         || typeof entry.observedAt !== "string" || !Number.isFinite(Date.parse(entry.observedAt))
         || new Date(entry.observedAt).toISOString() !== entry.observedAt
-        || !Array.isArray(entry.fields) || entry.fields.length !== labels.length
+        || !Array.isArray(entry.fields) || entry.fields.length + missing.length !== labels.length
         || !entry.fields.every((field, index) => Array.isArray(field) && field.length === 2
           && field[0] === labels[index] && typeof field[1] === "string")
         || entry.fields[0][1] !== entry.id) {
       fail("Invalid observation metadata. Each request needs a unique ID, original capture context and the complete allowed display fields.");
     }
     ids.add(entry.id);
-    return { id: entry.id, fields: entry.fields.map(([label, value]) => [label, value]),
+    return { id: entry.id, fields: entry.fields.concat(missing),
       observedAt: entry.observedAt, page: entry.page, query: entry.query };
   });
   if (new Blob([JSON.stringify(normalized)]).size > requestCollectionByteLimit) {

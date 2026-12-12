@@ -38,7 +38,7 @@ fn UsageService::register_routes(
 ) -> Unit {
   router.add_handler(Post, "/usage/preview", handle_usage_file_preview)
   router.add_handler(Get, "/usage/logs", (r, w) => {
-    self.handle_usage_logs(r, w, self.pricing_override_rows())
+    self.handle_usage_logs(r, w, self.pricing_override_rows(), provider_router)
   })
   router.add_handler(Post, "/usage/planner-metrics", (r, w) => {
     self.handle_planner_metrics(r, w)

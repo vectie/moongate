@@ -68,12 +68,14 @@ function renderProviderActionStack(id, rows, emptyText, action) {
   }
   for (const row of rows.slice(0, 10)) {
     const { id: providerId, name } = compactProviderLabel(row);
+    const provider = providerById(selectedResilienceApp(), providerId) || row;
+    const source = (provider.settingsConfig || provider).billingSource;
     const div = document.createElement("div");
     div.className = "row-card";
     div.innerHTML = `
       <div>
         <strong>${escapeHtml(name)}</strong>
-        <small>${escapeHtml(providerId)}</small>
+        <small>${escapeHtml(uiLabel("Billing source"))}: ${escapeHtml(billingLabel(source))}</small>
       </div>
       <button type="button" data-resilience-action="${escapeHtml(action)}" data-provider-id="${escapeHtml(providerId)}">
         ${action === "remove-failover" ? "Remove" : "Add"}
@@ -192,7 +194,11 @@ async function loadResilienceProvider() {
   ]);
   if (generation !== resilienceLoadGeneration) return {warningCount: 0, stale: true};
   text("resilience-circuit-state", stats.ok ? firstString(stats.data, ["state"], "Unknown") : stats.error);
-  text("resilience-limit-state", limits.ok ? firstString(limits.data, ["status", "state"], "Loaded") : limits.error);
+  const data = limits.data || {};
+  const amounts = ["daily", "monthly"].filter(key => data[key + "Limit"] != null).map(key =>
+    uiLabel(key === "daily" ? "Day" : "Month") + " $" + data[key + "Usage"] + " / $" + data[key + "Limit"] +
+    (data[key + "Exceeded"] ? " · " + uiLabel("Limit reached") : ""));
+  text("resilience-limit-state", limits.ok ? amounts.join(" · ") || uiLabel("No limit") : limits.error);
   return {warningCount: stats.ok && limits.ok ? 0 : 1};
 }
 

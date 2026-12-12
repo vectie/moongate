@@ -100,9 +100,10 @@ function text(id, value) {
   if (node) node.textContent = value == null || value === "" ? "-" : String(value);
 }
 
-async function controlJson(path, method, body, retryRead = true) {
+async function controlJson(path, method, body, retryRead = true, round = null) {
   const session = acquireControlToken();
   const headers = { Accept: "application/json", "X-MoonGate-Control-Token": await session };
+  if (round) headers["X-MoonGate-Round"] = round;
   if (method !== "GET") headers["Content-Type"] = "application/json";
   const response = await fetch(path, {
     method, headers, body: body == null ? undefined : JSON.stringify(body),
@@ -121,7 +122,7 @@ async function controlJson(path, method, body, retryRead = true) {
     }
     // A replacement gateway can invalidate a tab's control token. Never replay
     // a write, or retry a provider's own authentication error.
-    if (method === "GET" && retryRead) return controlJson(path, method, body, false);
+    if (method === "GET" && retryRead) return controlJson(path, method, body, false, round);
   }
   const detail = payload ? firstString(payload, ["message", "error", "detail", "reason"], "") : raw.trim().slice(0, 240);
   throw new Error(detail || `${path} returned ${response.status}`);

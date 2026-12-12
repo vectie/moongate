@@ -27,6 +27,7 @@ pub fn moongate_rabbita_shell_dom_ids() -> Array[String] {
     "gateway-port-detail", "connection-board", "connection-copy-status", "provider-editor",
     "provider-form", "provider-original-id", "provider-original-app", "provider-app",
     "provider-template", "provider-template-load", "provider-template-reload", "provider-template-file",
+    "provider-billing", "provider-limit-mode", "provider-limit-day", "provider-limit-month",
     "provider-template-status", "provider-id", "provider-name", "provider-type",
     "provider-base-url", "provider-api-format", "provider-api-key", "provider-default-model",
     "provider-sonnet-model", "provider-haiku-model", "provider-opus-model", "provider-notes",

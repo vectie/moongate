@@ -220,7 +220,14 @@ fn TrafficStats::provider_limit_status_json(
 ///|
 fn optional_limit_json(limit : Int64?) -> Json {
   match limit {
-    Some(value) => Json::string(format_nano_usd_fixed_2(value))
+    Some(value) =>
+      Json::string(
+        if value % 10000000L == 0L {
+          format_nano_usd_fixed_2(value)
+        } else {
+          format_nano_usd_fixed_6(value)
+        },
+      )
     None => Json::null()
   }
 }

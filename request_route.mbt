@@ -88,12 +88,44 @@ fn ProviderRouteTarget::access_method(self : ProviderRouteTarget) -> String {
 }
 
 ///|
+fn ProviderRouteTarget::same_route(
+  self : ProviderRouteTarget,
+  old : ProviderRouteTarget,
+) -> Bool {
+  self.provider_type == old.provider_type &&
+  self.api_format == old.api_format &&
+  self.base_url == old.base_url &&
+  self.is_full_url == old.is_full_url &&
+  self.api_key == old.api_key &&
+  self.model_mapping.map(m => m.to_json()) ==
+  old.model_mapping.map(m => m.to_json()) &&
+  self.codex_fast_mode == old.codex_fast_mode &&
+  self.claude_desktop_mode == old.claude_desktop_mode &&
+  self.claude_desktop_model_routes.map((_, v) => v.to_json()) ==
+  old.claude_desktop_model_routes.map((_, v) => v.to_json()) &&
+  self.billing_source() == old.billing_source() &&
+  self.settings_config.bind(s => json_string_field(s, "githubAccountId")) ==
+  old.settings_config.bind(s => json_string_field(s, "githubAccountId"))
+}
+
+///|
+fn ProviderRouteTarget::billing_source(self : ProviderRouteTarget) -> String {
+  match self.settings_config {
+    Some({ "billingSource": "plan", .. }) => "plan"
+    Some({ "billingSource": "metered", .. }) => "metered"
+    _ => "unknown"
+  }
+}
+
+///|
 fn UsageRequest::note_provider(
   self : UsageRequest,
   provider : ProviderRouteTarget,
   router : ProviderRouter,
 ) -> Unit {
   let trace = self.context.trace
+  trace["revision"] = optional_string_json(provider.revision)
+  trace["billing"] = Json(provider.billing_source())
   trace["access"] = Json(provider.access_method())
   trace["defaultModel"] = optional_string_json(
     match provider.model_mapping {
@@ -101,9 +133,15 @@ fn UsageRequest::note_provider(
       None => None
     },
   )
-  trace["selectedProvider"] = optional_string_json(
-    router.current_provider_id(provider.app_type),
-  )
+  if !trace.contains("selectedProvider") {
+    let id = router.current_provider_id(provider.app_type)
+    trace["selectedProvider"] = optional_string_json(id)
+    trace["selectedRevision"] = optional_string_json(
+      id
+      .bind(id => router.provider_by_id(provider.app_type, id))
+      .bind(p => p.revision),
+    )
+  }
   trace["reason"] = Json(
     if trace.contains("attempts") {
       "failover"
@@ -147,6 +185,8 @@ fn UsageRequest::note_attempt(
   attempts.push({
     "providerId": provider_id,
     "status": code,
+    "revision": trace.get("revision").unwrap_or(Json::null()),
+    "billing": trace.get("billing").unwrap_or(Json::null()),
     "access": trace.get("access").unwrap_or(Json::null()),
     "model": optional_string_json(self.context.outbound_model),
   })
@@ -164,7 +204,8 @@ fn ProviderRouter::allows_fallback(
   next : ProviderRouteTarget,
 ) -> Bool {
   guard self.provider_by_id(app, prior) is Some(previous) else { return false }
-  if previous.access_method() == next.access_method() {
+  if previous.access_method() == next.access_method() &&
+    previous.billing_source() == next.billing_source() {
     return true
   }
   let queue = self.failover_queues.get(app).unwrap_or([])

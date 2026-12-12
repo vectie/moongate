@@ -124,6 +124,8 @@ async fn ProxyService::handle_codex_responses(
   let body = r.body.read_all()
   let body_str = body.text()
   let usage = usage.begin_request(body_str.length())
+  usage.track_round(app_type, r.headers.get("x-moongate-round"))
+  defer usage.detach_round()
   let _ = self.activate_provider(usage, app_type)
   usage.record_request_context(app_type, model)
   let json_result : Result[Json, Error] = moon_result(() => {
@@ -194,6 +196,8 @@ async fn ProxyService::handle_chat_completions(
   let body = r.body.read_all()
   let body_str = body.text()
   let usage = usage.begin_request(body_str.length())
+  usage.track_round(app_type, r.headers.get("x-moongate-round"))
+  defer usage.detach_round()
   let _ = self.activate_provider(usage, app_type)
   usage.record_request_context(app_type, model)
   let json_result : Result[Json, Error] = moon_result(() => {

@@ -50,6 +50,7 @@ priv struct UsageDailyRollup {
   request_model : String?
   pricing_model : String?
   mut request_count : Int32
+  mut estimated_count : Int32
   mut success_count : Int32
   mut input_tokens : Int32
   mut output_tokens : Int32
@@ -71,6 +72,7 @@ fn UsageDailyRollup::new(log : RequestLog) -> UsageDailyRollup {
     request_model: log.request_model,
     pricing_model: log.pricing_model,
     request_count: 0,
+    estimated_count: 0,
     success_count: 0,
     input_tokens: 0,
     output_tokens: 0,
@@ -84,6 +86,9 @@ fn UsageDailyRollup::new(log : RequestLog) -> UsageDailyRollup {
 ///|
 fn UsageDailyRollup::add_log(self : UsageDailyRollup, log : RequestLog) -> Unit {
   let old_count = self.request_count
+  if log.has_estimate() {
+    self.estimated_count += 1
+  }
   self.request_count += 1
   if request_log_is_success(log) {
     self.success_count += 1
@@ -113,6 +118,7 @@ fn UsageDailyRollup::to_json(self : UsageDailyRollup) -> Json {
     "request_model": optional_string_json(self.request_model),
     "pricing_model": optional_string_json(self.pricing_model),
     "request_count": Json::number(self.request_count.to_double()),
+    "estimated_count": Json(self.estimated_count),
     "success_count": Json::number(self.success_count.to_double()),
     "input_tokens": Json::number(self.input_tokens.to_double()),
     "output_tokens": Json::number(self.output_tokens.to_double()),
@@ -249,6 +255,7 @@ priv struct TrafficStats {
   mut current_provider_id : String?
   mut failover_count : Int32
   active_targets : Map[String, ActiveTarget]
+  live_rounds : Map[String, UsageRequestContext]
   mut budget : BudgetWindow?
   mut session_sync_state : Map[String, SessionFileSyncState]
   mut storage_dir : String?
@@ -337,6 +344,7 @@ fn TrafficStats::new() -> TrafficStats {
     current_provider_id: None,
     failover_count: 0,
     active_targets: Map([], capacity=0),
+    live_rounds: Map([]),
     budget: None,
     session_sync_state: Map([], capacity=0),
     storage_dir: None,
@@ -661,7 +669,9 @@ fn TrafficStats::record_completed_request(
     context.cost_multiplier
   }
   let cost = match pricing {
-    Some(model_pricing) if usage.has_billable_tokens() =>
+    Some(model_pricing) if usage.has_billable_tokens() &&
+      context.trace.get("billing") != Some(Json("plan")) &&
+      !(context.trace.get("access") is Some(String("oauth" | "acp"))) =>
       calculate_cost_for_app(app_type, usage, model_pricing, cost_multiplier~)
     _ =>
       {
@@ -857,7 +867,7 @@ fn TrafficStats::backfill_missing_usage_costs(
   let mut updated = 0
   for i in 0..<self.request_logs.length() {
     let log = self.request_logs[i]
-    if request_log_total_cost_nano(log) > 0L {
+    if !log.allows_estimate() || request_log_total_cost_nano(log) > 0L {
       continue
     }
     let usage = TokenUsage::new(
@@ -918,7 +928,7 @@ fn TrafficStats::backfill_missing_usage_costs(
 
 ///|
 fn request_log_needs_cost_backfill(log : RequestLog, model_id : String) -> Bool {
-  if request_log_total_cost_nano(log) > 0L {
+  if !log.allows_estimate() || request_log_total_cost_nano(log) > 0L {
     return false
   }
   log.model == model_id ||
@@ -1331,6 +1341,7 @@ fn TrafficStats::request_detail_json_with_pricing(
 
 ///|
 priv struct UsageSummaryAccumulator {
+  mut estimated_count : Int32
   mut total_requests : Int32
   mut success_count : Int32
   mut total_input_tokens : Int32
@@ -1352,6 +1363,7 @@ priv struct ProviderStatsAccumulator {
   provider_id : String
   provider_name : String
   mut request_count : Int32
+  mut estimated_count : Int32
   mut success_count : Int32
   mut total_tokens : Int32
   mut total_cost_nano : Int64
@@ -1362,6 +1374,7 @@ priv struct ProviderStatsAccumulator {
 priv struct ModelStatsAccumulator {
   model : String
   mut request_count : Int32
+  mut estimated_count : Int32
   mut total_tokens : Int32
   mut total_cost_nano : Int64
 }
@@ -1370,6 +1383,7 @@ priv struct ModelStatsAccumulator {
 priv struct DataSourceStatsAccumulator {
   data_source : String
   mut request_count : Int32
+  mut estimated_count : Int32
   mut total_cost_nano : Int64
 }
 
@@ -1377,6 +1391,7 @@ priv struct DataSourceStatsAccumulator {
 fn UsageSummaryAccumulator::new() -> UsageSummaryAccumulator {
   {
     total_requests: 0,
+    estimated_count: 0,
     success_count: 0,
     total_input_tokens: 0,
     total_output_tokens: 0,
@@ -1392,6 +1407,9 @@ fn UsageSummaryAccumulator::add(
   log : RequestLog,
 ) -> Unit {
   self.total_requests += 1
+  if log.has_estimate() {
+    self.estimated_count += 1
+  }
   if request_log_is_success(log) {
     self.success_count += 1
   }
@@ -1408,6 +1426,7 @@ fn UsageSummaryAccumulator::add_rollup(
   rollup : UsageDailyRollup,
 ) -> Unit {
   self.total_requests += rollup.request_count
+  self.estimated_count += rollup.estimated_count
   self.success_count += rollup.success_count
   self.total_input_tokens += usage_daily_rollup_fresh_input_tokens(rollup)
   self.total_output_tokens += rollup.output_tokens
@@ -1454,6 +1473,7 @@ fn UsageSummaryAccumulator::cache_hit_rate(
 ///|
 fn UsageSummaryAccumulator::to_json(self : UsageSummaryAccumulator) -> Json {
   Json({
+    "estimatedRequests": Json(self.estimated_count),
     "totalRequests": Json::number(self.total_requests.to_double()),
     "totalCost": Json::string(format_nano_usd_fixed_6(self.total_cost_nano)),
     "totalInputTokens": Json::number(self.total_input_tokens.to_double()),
@@ -1476,6 +1496,7 @@ fn ProviderStatsAccumulator::new(log : RequestLog) -> ProviderStatsAccumulator {
     provider_id: log.provider_id,
     provider_name: request_log_provider_name(log),
     request_count: 0,
+    estimated_count: 0,
     success_count: 0,
     total_tokens: 0,
     total_cost_nano: 0L,
@@ -1491,6 +1512,7 @@ fn ProviderStatsAccumulator::new_rollup(
     provider_id: rollup.provider_id,
     provider_name: usage_daily_rollup_provider_name(rollup),
     request_count: 0,
+    estimated_count: 0,
     success_count: 0,
     total_tokens: 0,
     total_cost_nano: 0L,
@@ -1504,6 +1526,9 @@ fn ProviderStatsAccumulator::add(
   log : RequestLog,
 ) -> Unit {
   self.request_count += 1
+  if log.has_estimate() {
+    self.estimated_count += 1
+  }
   if request_log_is_success(log) {
     self.success_count += 1
   }
@@ -1518,6 +1543,7 @@ fn ProviderStatsAccumulator::add_rollup(
   rollup : UsageDailyRollup,
 ) -> Unit {
   self.request_count += rollup.request_count
+  self.estimated_count += rollup.estimated_count
   self.success_count += rollup.success_count
   self.total_tokens += usage_daily_rollup_total_tokens(rollup)
   self.total_cost_nano += rollup.total_cost_nano
@@ -1551,6 +1577,7 @@ fn ProviderStatsAccumulator::to_json(self : ProviderStatsAccumulator) -> Json {
   Json({
     "providerId": Json::string(self.provider_id),
     "providerName": Json::string(self.provider_name),
+    "estimatedRequests": Json(self.estimated_count),
     "requestCount": Json::number(self.request_count.to_double()),
     "totalTokens": Json::number(self.total_tokens.to_double()),
     "totalCost": Json::string(format_nano_usd_fixed_6(self.total_cost_nano)),
@@ -1561,7 +1588,13 @@ fn ProviderStatsAccumulator::to_json(self : ProviderStatsAccumulator) -> Json {
 
 ///|
 fn ModelStatsAccumulator::new(model : String) -> ModelStatsAccumulator {
-  { model, request_count: 0, total_tokens: 0, total_cost_nano: 0L, }
+  {
+    model,
+    request_count: 0,
+    estimated_count: 0,
+    total_tokens: 0,
+    total_cost_nano: 0L,
+  }
 }
 
 ///|
@@ -1570,6 +1603,9 @@ fn ModelStatsAccumulator::add(
   log : RequestLog,
 ) -> Unit {
   self.request_count += 1
+  if log.has_estimate() {
+    self.estimated_count += 1
+  }
   self.total_tokens += request_log_fresh_input_tokens(log) + log.output_tokens
   self.total_cost_nano += request_log_total_cost_nano(log)
 }
@@ -1580,6 +1616,7 @@ fn ModelStatsAccumulator::add_rollup(
   rollup : UsageDailyRollup,
 ) -> Unit {
   self.request_count += rollup.request_count
+  self.estimated_count += rollup.estimated_count
   self.total_tokens += usage_daily_rollup_total_tokens(rollup)
   self.total_cost_nano += rollup.total_cost_nano
 }
@@ -1588,11 +1625,11 @@ fn ModelStatsAccumulator::add_rollup(
 fn ModelStatsAccumulator::avg_cost_per_request(
   self : ModelStatsAccumulator,
 ) -> String {
-  if self.request_count == 0 {
+  if self.estimated_count == 0 {
     "0.000000"
   } else {
     format_nano_usd_fixed_6(
-      divide_rounded(self.total_cost_nano, self.request_count.to_int64()),
+      divide_rounded(self.total_cost_nano, self.estimated_count.to_int64()),
     )
   }
 }
@@ -1601,6 +1638,7 @@ fn ModelStatsAccumulator::avg_cost_per_request(
 fn ModelStatsAccumulator::to_json(self : ModelStatsAccumulator) -> Json {
   Json({
     "model": Json::string(self.model),
+    "estimatedRequests": Json(self.estimated_count),
     "requestCount": Json::number(self.request_count.to_double()),
     "totalTokens": Json::number(self.total_tokens.to_double()),
     "totalCost": Json::string(format_nano_usd_fixed_6(self.total_cost_nano)),
@@ -1612,7 +1650,7 @@ fn ModelStatsAccumulator::to_json(self : ModelStatsAccumulator) -> Json {
 fn DataSourceStatsAccumulator::new(
   data_source : String,
 ) -> DataSourceStatsAccumulator {
-  { data_source, request_count: 0, total_cost_nano: 0L, }
+  { data_source, request_count: 0, estimated_count: 0, total_cost_nano: 0L, }
 }
 
 ///|
@@ -1621,6 +1659,9 @@ fn DataSourceStatsAccumulator::add(
   log : RequestLog,
 ) -> Unit {
   self.request_count += 1
+  if log.has_estimate() {
+    self.estimated_count += 1
+  }
   self.total_cost_nano += request_log_total_cost_nano(log)
 }
 
@@ -1630,6 +1671,7 @@ fn DataSourceStatsAccumulator::add_rollup(
   rollup : UsageDailyRollup,
 ) -> Unit {
   self.request_count += rollup.request_count
+  self.estimated_count += rollup.estimated_count
   self.total_cost_nano += rollup.total_cost_nano
 }
 
@@ -1639,6 +1681,7 @@ fn DataSourceStatsAccumulator::to_json(
 ) -> Json {
   Json({
     "dataSource": Json::string(self.data_source),
+    "estimatedRequests": Json(self.estimated_count),
     "requestCount": Json::number(self.request_count.to_double()),
     "totalCostUsd": Json::string(format_nano_usd_fixed_6(self.total_cost_nano)),
   })
@@ -2027,7 +2070,29 @@ fn rollup_weighted_average_latency(
 }
 
 ///|
+fn RequestLog::allows_estimate(self : RequestLog) -> Bool {
+  match self.route {
+    Some({ "billing": "plan", .. }) => false
+    Some({ "access": String("oauth" | "acp"), .. }) => false
+    Some({ "usageReported": false, .. }) => false
+    _ => true
+  }
+}
+
+///|
+fn RequestLog::has_estimate(self : RequestLog) -> Bool {
+  self.allows_estimate() &&
+  (
+    request_log_total_cost_nano(self) > 0L ||
+    self.route is Some({ "pricingKnown": true, "usageReported": true, .. })
+  )
+}
+
+///|
 fn request_log_total_cost_nano(log : RequestLog) -> Int64 {
+  if !log.allows_estimate() {
+    return 0L
+  }
   parse_decimal_scaled(log.total_cost_usd, NANO_USD_SCALE)
 }
 

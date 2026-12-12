@@ -372,6 +372,7 @@ fn CircuitBreaker::transition_to_closed(self : CircuitBreaker) -> Unit {
 
 ///|
 priv struct ProviderRouteTarget {
+  revision : String?
   app_type : String
   provider_id : String
   provider_name : String
@@ -449,6 +450,7 @@ fn ProviderRouteTarget::new(
   clear_model_mapping~ : Bool = false,
 ) -> ProviderRouteTarget {
   {
+    revision: None,
     app_type,
     provider_id,
     provider_name,
@@ -552,6 +554,9 @@ fn ProviderRouteTarget::to_moon_provider_json(
   }
   if self.notes is Some(notes) {
     obj["notes"] = Json::string(notes)
+  }
+  if include_secrets && self.revision is Some(revision) {
+    obj["routeRevision"] = Json(revision)
   }
   if include_secrets && self.api_key is Some(api_key) {
     obj["apiKey"] = Json::string(api_key)

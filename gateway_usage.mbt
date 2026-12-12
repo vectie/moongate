@@ -792,17 +792,33 @@ async fn UsageService::handle_usage_logs(
   r : @httpx.RequestReader,
   w : @httpx.ResponseWriter,
   pricing_overrides : Array[ModelPricing],
+  router : ProviderRouter,
 ) -> Unit {
   w.header().set("Content-Type", "application/json")
   w.write_header(@status.Ok)
   let body = proxy_json_body(r)
   let filters = usage_request_log_filters_from_request(r.path, body)
+  if usage_string_from_request(r.path, body, "view") == Some("round") {
+    let key = r.headers.get("x-moongate-round").unwrap_or("")
+    let detail = self.stats
+      .retained_round(key)
+      .map(log => log.to_moon_request_log_detail_json())
+      .unwrap_or(Json::null())
+    let result : Json = {
+      "phase": self.stats.round_state(key),
+      "detail": detail,
+    }
+    w.write(result.stringify())
+    w.flush()
+    return
+  }
   if usage_string_from_request(r.path, body, "view") == Some("activity") {
     w.write(
       self.stats
       .route_activity(
         filters.app_type.unwrap_or("openclaw"),
         usage_string_from_request(r.path, body, "providerId").unwrap_or(""),
+        router=Some(router),
       )
       .stringify(),
     )

@@ -351,6 +351,7 @@ fn usage_daily_rollup_from_store_json(json : Json) -> UsageDailyRollup? {
     pricing_model: store_json_optional_string(obj, "pricing_model"),
     request_count: store_json_int_or_zero(obj, "request_count"),
     success_count: store_json_int_or_zero(obj, "success_count"),
+    estimated_count: store_json_int_or_zero(obj, "estimated_count"),
     input_tokens: store_json_int_or_zero(obj, "input_tokens"),
     output_tokens: store_json_int_or_zero(obj, "output_tokens"),
     cache_read_tokens: store_json_int_or_zero(obj, "cache_read_tokens"),

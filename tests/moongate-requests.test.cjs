@@ -69,6 +69,16 @@ test("request diagnosis uses only route evidence and never claims subscription o
     route:{workload:"tools", access:"oauth", format:"openai_responses", requestedEffort:"none",
       sentEffort:"high", explicitModel:true, defaultModel:"default", sentModel:"forwarded", reportedModel:"reported",
       usageReported:true, pricingKnown:true, outcome:"upstream_error", firstEventMs:2, raw:"DO-NOT-DISPLAY"}};
+  row.route.attempts = [{providerId:"A",access:"api",status:429, raw:"DO-NOT-DISPLAY"}];
+  const fields = h.run("requestSafeFields(" + JSON.stringify(row) + ")");
+  const saved = h.run("serializeRequestReview(" + JSON.stringify([{id:"r",fields,observedAt:new Date().toISOString(),page:0,query:""}]) + ",{summary:'',notes:[]})");
+  assert.equal(JSON.parse(saved).schema, "moongate.request-review.v3");
+  const reopened = h.run("parseRequestReview(" + JSON.stringify(saved) + ")");
+  const facts = Object.fromEntries(reopened.observations[0].fields);
+  assert.equal(facts["Model outcome"], "upstream_error");
+  assert.equal(facts["Previous attempts"], "A api 429");
+  assert.equal(facts.Stage, "stream");
+  assert.doesNotMatch(saved,/DO-NOT-DISPLAY/);
   const markup = h.run("requestDetailMarkup(" + JSON.stringify(row) + ")");
   for (const value of ["Upstream failed","none → high","asked","forwarded","reported","2 ms","&lt;local&gt;"]) assert.ok(markup.includes(value));
   assert.doesNotMatch(markup,/DO-NOT-DISPLAY|<local>|upstream_error/);
@@ -329,7 +339,7 @@ test("native seeded routes cross into the real UI state, detail and export pipel
         original.providerId, original.providerName, original.model, "'" + original.requestModel, "Unavailable", String(original.statusCode),
         measure(original.totalCostUsd), String(original.inputTokens), String(original.outputTokens), String(original.cacheReadTokens),
         String(original.cacheCreationTokens), measure(original.latencyMs), measure(original.firstTokenMs), measure(original.durationMs),
-        String(original.isStreaming), original.dataSource]);
+        String(original.isStreaming), original.dataSource, ...Array(9).fill("Unavailable")]);
     }
     assert.equal(h.get("request-log").children.length, wanted.length);
     for (const selected of wanted) {
@@ -557,7 +567,7 @@ test("comparison controls diagnose a failed request against a kept successful re
   assert.equal(comparisonRows(h).find(row => row[0] === "Latency ms")[4], "+600 ms (approx.)");
   assert.equal(comparisonRows(h).find(row => row[0] === "Input tokens")[4], "-40 tokens");
   h.run("requestComparisonUI.differences.checked = false; requestComparisonUI.differences.events.change()");
-  assert.equal(comparisonRows(h).length, 19);
+  assert.equal(comparisonRows(h).length, 28);
   assert.equal(comparisonRows(h).find(row => row[0] === "Request model")[3], "Same displayed value");
   assert.equal(calls.length, requestCount, "all comparison actions are local reads");
   assert.equal(h.run("JSON.stringify(requestCollection)"), originalCollection);

@@ -15,6 +15,12 @@ fn RequestLog::activity_json(self : RequestLog) -> Json {
     "requestId": self.request_id,
     "providerId": self.provider_id,
     "providerName": request_log_provider_name(self),
+    "billing": self.route
+    .bind(r => json_string_field(r, "billing"))
+    .unwrap_or("unknown"),
+    "reason": self.route
+    .bind(r => json_string_field(r, "reason"))
+    .unwrap_or("unknown"),
     "requestModel": optional_string_json(self.request_model),
     "model": self.model,
     "createdAt": self.created_at,
@@ -47,11 +53,69 @@ fn RequestLog::activity_stage(self : RequestLog) -> String {
 }
 
 ///|
+fn route_scenario(
+  log : RequestLog,
+  workload : String,
+  id : String,
+  model : String,
+  revision : String?,
+) -> String {
+  let scenario : Json = [
+    id,
+    optional_string_json(revision),
+    log.request_model.unwrap_or(model),
+    model,
+    workload,
+    log.is_streaming,
+  ]
+  scenario.stringify()
+}
+
+///|
+fn ProviderRouter::next_route(
+  self : ProviderRouter,
+  scope : String,
+  id : String,
+) -> Json {
+  // Describe configuration, never advance the scheduler or acquire permits.
+  guard self.provider_by_id(scope, id) is Some(primary) else {
+    return Json::null()
+  }
+  let backup : Array[Json] = []
+  if self.auto_failover_enabled_for_app(scope) &&
+    self.max_attempts_for_app(scope) > 1 {
+    for other in self.ordered_failover_queue(scope) {
+      guard other != id &&
+        self.provider_by_id(scope, other) is Some(candidate) &&
+        candidate.enabled &&
+        self.allows_fallback(scope, id, candidate) else {
+        continue
+      }
+      backup.push({
+        "name": candidate.provider_name,
+        "billing": candidate.billing_source(),
+        "blocked": self.budget_blocks(candidate),
+      })
+    }
+  }
+  {
+    "policy": self.active_routing_policies.contains(scope),
+    "billing": primary.billing_source(),
+    "backups": Json::array(backup),
+    "limitMode": primary.limit_mode(),
+    "over": self.over_budget(primary),
+  }
+}
+
+///|
 fn TrafficStats::route_activity(
   self : TrafficStats,
   scope : String,
   provider : String,
+  router~ : ProviderRouter? = None,
 ) -> Json {
+  let mut historical = false
+  let pending : Map[String, Json] = Map([])
   let incidents : Map[String, RouteIncident] = Map([])
   let recovered : Map[String, Bool] = Map([])
   let capabilities : Map[String, Json] = Map([])
@@ -67,8 +131,30 @@ fn TrafficStats::route_activity(
       continue
     }
     let matching = provider == "" || log.provider_id == provider
-    if !matching &&
-      json_string_field(route, "selectedProvider") != Some(provider) {
+    let selected = json_string_field(route, "selectedProvider")
+    let revision = json_string_field(route, "revision")
+    let actual = router.bind(r => r.provider_by_id(scope, log.provider_id))
+    let current = router.bind(r => r.provider_by_id(scope, provider))
+    let attempts = match route {
+      { "attempts": Array(items), .. } => items
+      _ => []
+    }
+    let relevant = matching ||
+      selected == Some(provider) ||
+      attempts.any(a => json_string_field(a, "providerId") == Some(provider))
+    if !relevant {
+      continue
+    }
+    if router is Some(_) &&
+      (
+        (actual is Some(p) && p.revision != revision) ||
+        (
+          selected == Some(provider) &&
+          current is Some(p) &&
+          p.revision != json_string_field(route, "selectedRevision")
+        )
+      ) {
+      historical = true
       continue
     }
     if latest == Json::null() {
@@ -78,15 +164,43 @@ fn TrafficStats::route_activity(
     if success && last_success == Json::null() {
       last_success = log.activity_json()
     }
-    // Distinct models and distinct tool rounds cannot heal one another.
-    let scenario : Json = [
-      log.provider_id,
-      log.request_model.unwrap_or(log.model),
-      json_string_field(route, "sentModel").unwrap_or(log.model),
+    // A previous attempt isn't a second request. Keep it separate from terminal failures.
+    for attempt in attempts {
+      guard attempt is Object(obj) &&
+        json_string_from_map(obj, "providerId") is Some(id) &&
+        id != log.provider_id &&
+        (provider == "" || id == provider) else {
+        continue
+      }
+      let prior = json_string_from_map(obj, "revision")
+      let origin = router.bind(r => r.provider_by_id(scope, id))
+      if origin is Some(p) && p.revision != prior {
+        historical = true
+        continue
+      }
+      let model = json_string_from_map(obj, "model").unwrap_or(
+        log.request_model.unwrap_or(log.model),
+      )
+      let k = route_scenario(log, workload, id, model, prior)
+      if !recovered.contains(k) && !pending.contains(k) {
+        pending[k] = {
+          "requestId": log.request_id,
+          "from": origin.map(p => p.provider_name).unwrap_or(id),
+          "to": request_log_provider_name(log),
+          "status": obj.get("status").unwrap_or(Json::null()),
+          "success": success,
+          "model": model,
+          "workload": workload,
+        }
+      }
+    }
+    let key = route_scenario(
+      log,
       workload,
-      log.is_streaming,
-    ]
-    let key = scenario.stringify()
+      log.provider_id,
+      json_string_field(route, "sentModel").unwrap_or(log.model),
+      revision,
+    )
     if log.error_message == Some("cancelled") {
       continue
     }
@@ -131,6 +245,11 @@ fn TrafficStats::route_activity(
     })
   }
   {
+    "next": router
+    .map(r => r.next_route(scope, provider))
+    .unwrap_or(Json::null()),
+    "historical": historical,
+    "degraded": Json::array(pending.values().to_array()),
     "latest": latest,
     "lastSuccess": last_success,
     "incidents": Json::array(issues),

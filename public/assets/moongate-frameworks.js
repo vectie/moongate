@@ -303,6 +303,7 @@ function clearProviderForm(appType, options = {}) {
   $("provider-app").disabled = false;
   $("provider-id").value = "";
   $("provider-id").readOnly = false;
+  fillProviderLimits({});
   $("provider-name").value = "";
   $("provider-template").value = options.preserveTemplate || "";
   $("provider-type").value = "";
@@ -457,6 +458,7 @@ function applyProviderTemplate() {
   $("provider-app").disabled = Boolean(existing);
   $("provider-id").value = provider.id;
   $("provider-id").readOnly = Boolean(existing && providerRow(provider.appType)?.mode !== "additive");
+  fillProviderLimits(provider);
   $("provider-name").value = provider.name;
   $("provider-type").value = firstString(provider, ["providerType", "category"], "");
   $("provider-base-url").value = firstString(provider, ["baseUrl"], "");
@@ -542,6 +544,7 @@ function editProvider(appType, providerId) {
   $("provider-app").value = appType;
   $("provider-app").disabled = true;
   $("provider-id").value = providerId;
+  fillProviderLimits(provider);
   $("provider-name").value = firstString(provider, ["name", "providerName"], providerId);
   $("provider-type").value = firstString(provider, ["providerType", "category"], "");
   $("provider-base-url").value = firstString(provider, ["baseUrl", "websiteUrl"], "");
@@ -588,6 +591,15 @@ function modelMappingFromForm() {
   return Object.keys(mapping).length === 0 ? null : mapping;
 }
 
+function fillProviderLimits(provider) {
+  const settings = provider.settingsConfig || provider;
+  $("provider-billing").value = settings.billingSource || "unknown";
+  $("provider-limit-day").value = settings.limitDailyUsd ?? "";
+  $("provider-limit-month").value = settings.limitMonthlyUsd ?? "";
+  $("provider-limit-mode").value = settings.limitMode ||
+    (settings.limitDailyUsd || settings.limitMonthlyUsd ? "policy" : "warn");
+}
+
 function providerPayloadFromForm() {
   if (!$("provider-id").value.trim() && $("provider-name").value.trim()) {
     const base = $("provider-name").value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "provider";
@@ -611,6 +623,17 @@ function providerPayloadFromForm() {
     const value = $(id).value.trim();
     if (value) payload[key] = value;
   }
+  const day = $("provider-limit-day").value.trim();
+  const month = $("provider-limit-month").value.trim();
+  for (const amount of [day, month]) {
+    if (amount && !/^(?:0|[1-9]\d{0,8})(?:\.\d{1,6})?$/.test(amount)) {
+      throw new Error(uiLabel("Enter a non-negative USD amount with up to six decimal places."));
+    }
+  }
+  payload.limitDailyUsd = day;
+  payload.limitMonthlyUsd = month;
+  payload.limitMode = $("provider-limit-mode").value;
+  payload.billingSource = $("provider-billing").value;
   const mapping = modelMappingFromForm();
   if (mapping) payload.modelMapping = mapping;
   if ($("provider-clear-api-key").checked) payload.clearApiKey = true;

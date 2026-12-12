@@ -12,21 +12,29 @@ async test "loopback upstream for provider editor qualification" {
           let input = r.body.read_all().text()
           if input.contains("\"stream\":true") {
             w.header().set("Content-Type", "text/event-stream")
-            w.write(
-              "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n",
-            )
+            let id = generate_request_log_id()
+            fn frame(choice : Json) -> String {
+              let chunk : Json = {
+                "id": id,
+                "object": "chat.completion.chunk",
+                "created": trend_now_seconds(),
+                "model": "fixture-reported",
+                "choices": [choice],
+              }
+              "data: " + chunk.stringify() + "\n\n"
+            }
+            w.write(frame({ "index": 0, "delta": { "role": "assistant" } }))
             w.flush()
-            @async.sleep(35)
+            @async.sleep(if input.contains("fixture-slow") { 6500 } else { 35 })
             if input.contains("fixture-error") {
               w.write("data: {\"error\":{\"code\":\"RuntimeUnavailable\"}}\n\n")
             } else {
-              w.write(
-                "data: {\"model\":\"fixture-reported\",\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\n",
-              )
+              w.write(frame({ "index": 0, "delta": { "content": "OK" } }))
               w.flush()
               @async.sleep(75)
               w.write(
-                "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+                frame({ "index": 0, "delta": {}, "finish_reason": "stop" }) +
+                "data: [DONE]\n\n",
               )
             }
             w.flush()

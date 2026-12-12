@@ -101,6 +101,17 @@ function renderRouteActivity(connection, activity) {
     const model = row.requestModel && row.requestModel !== row.model ? row.requestModel + " → " + row.model : row.model;
     return [row.providerName, model, requestScenario(row), requestResult(row), routeTime(row)].map(content).join(" · ");
   };
+  const next = activity?.next;
+  if (next) {
+    const conditions = [];
+    if (next.policy) conditions.push(label("Routing policy active"));
+    if (next.over) conditions.push(label(next.limitMode === "stop" ? "Limit reached: paused" :
+      next.limitMode === "policy" ? "Limit reached: policy routes only" : "Limit reached: warning only"));
+    if (next.backups?.length) conditions.push(label("Backup order") + ": " + next.backups.map(p =>
+      content(p.name) + " (" + label(p.blocked ? "Limit reached: paused" : billingLabel(p.billing)) + ")").join(" → "));
+    if (conditions.length) lines.push('<p>' + conditions.join(" · ") + '</p>');
+    if (!latest && activity.historical) lines.push("<p>" + label("Settings changed. Earlier requests are in Requests.") + "</p>");
+  }
   if (latest) {
     const latestLink = issues.length && issues[0].latest.requestId !== latest.requestId
       ? `<button type="button" class="button-secondary" data-inspect="${escapeHtml(latest.requestId)}">${label("Details")}</button>` : "";
@@ -113,6 +124,11 @@ function renderRouteActivity(connection, activity) {
       const context = same ? "" : describe(row) + " · ";
       const inspect = issue === issues[0] ? "" : `<button class="button-secondary" type="button" data-inspect="${escapeHtml(row.requestId)}">${label("Inspect request")}</button>`;
       lines.push(`<p class="route-issue">${context}<strong>${label(stages[issue.stage])} · HTTP ${Number(row.statusCode)} × ${Number(issue.count)}</strong> — ${label(requestAdvice({...row, stage:issue.stage}))} ${inspect}</p>`);
+    }
+    for (const change of activity.degraded || []) {
+      const link = change.requestId === latest.requestId && !issues.length ? "" :
+        `<button class="button-secondary" data-inspect="${escapeHtml(change.requestId)}">${label("Details")}</button>`;
+      lines.push(`<p class="route-issue"><strong>${content(change.from)} · HTTP ${Number(change.status)}</strong> → ${content(change.to)} · ${content(change.model)} · ${label("Primary recovery not observed")} ${link}</p>`);
     }
     const cases = activity.capabilities || [];
     if (cases.length > 1) {
@@ -127,7 +143,8 @@ function renderRouteActivity(connection, activity) {
   }
   target.hidden = !markup;
   const panel = $("route-inspection");
-  if (panel?.dataset.request && panel.dataset.request !== latest?.requestId &&
+  if (panel?.dataset.request && !panel.dataset.round && panel.dataset.request !== latest?.requestId &&
+      !activity?.degraded?.some(item => item.requestId === panel.dataset.request) &&
       !issues.some(issue => issue.latest.requestId === panel.dataset.request)) {
     panel.hidden = true;
     delete panel.dataset.request;
@@ -137,6 +154,7 @@ function renderRouteActivity(connection, activity) {
 async function inspectRouteRequest(id) {
   const panel = $("route-inspection");
   if (!panel || !id) return;
+  delete panel.dataset.round;
   if (panel.dataset.request === id) {
     panel.hidden = true;
     delete panel.dataset.request;
@@ -330,7 +348,7 @@ async function refreshDashboard() {
     proxyRunning: proxyGood,
     proxyDetail: proxyProbe.ok ? firstString(proxy, ["model", "activeModel", "provider"], "AI routing status") : proxyProbe.error,
     totalRequests: summary.totalRequests ?? summary.requests ?? summary.requestCount ?? status.total_requests ?? status.totalRequests ?? 0,
-    totalCost: summary.totalCostUsd ?? summary.costUsd ?? summary.totalCost ?? status.totalCostUsd ?? status.costUsd ?? 0,
+    totalCost: summary.estimatedRequests === 0 && summary.totalRequests ? null : summary.totalCostUsd ?? summary.costUsd ?? summary.totalCost ?? status.totalCostUsd ?? status.costUsd,
   });
   const panelResults = await Promise.allSettled(pageLoaders(page).map(load => load()));
   if (page === "overview") await loadPrimaryRouteObservation();
@@ -786,9 +804,32 @@ document.addEventListener("keydown", (event) => {
   menu.querySelector("summary")?.focus();
 });
 
-window.addEventListener("hashchange", () => {
-  goToPage(window.location.hash.slice(1) || "overview");
-});
+function openLocation() {
+  const hash = window.location.hash.slice(1);
+  const match = /^round\/([0-9a-f-]{36})$/.exec(hash);
+  goToPage(match ? "overview" : hash || "overview");
+  const panel = $("route-inspection");
+  if (!panel) return;
+  delete panel.dataset.round;
+  if (!match) return;
+  const key = match[1];
+  panel.dataset.round = key;
+  panel.dataset.request = key;
+  panel.hidden = false;
+  panel.textContent = uiLabel("Loading…");
+  const read = async () => {
+    if (panel.dataset.round !== key || activePage !== "overview") return;
+    const result = await controlJson(endpoint(endpoints.usageLogs, {view:"round"}), "GET", null, true, key).catch(() => null);
+    if (panel.dataset.round !== key || activePage !== "overview") return;
+    const labels = {received:"Request received", waiting:"Waiting for model output", forwarding:"Forwarding output"};
+    const phase = labels[result?.phase];
+    panel.innerHTML = requestDetailMarkup(result?.detail, uiLabel(phase || "Request no longer available")) +
+      `<button type="button" class="button-secondary" data-inspect="${key}">${escapeHtml(uiLabel("Close"))}</button>`;
+    if (phase) setTimeout(read, 2000);
+  };
+  read();
+}
+window.addEventListener("hashchange", openLocation);
 window.addEventListener("resize", () => requestAnimationFrame(syncSidebarNavIndicator));
 
 initProviderAppSelect();
@@ -801,7 +842,7 @@ renderReadiness({});
 renderRequestDetail(null);
 renderStreamCheckResults([]);
 renderConnectionValues();
-goToPage(window.location.hash.slice(1) || "overview");
+openLocation();
 
 $("provider-clear")?.addEventListener("click", () => {
   clearProviderForm($("provider-app").value);

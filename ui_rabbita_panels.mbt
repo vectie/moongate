@@ -112,6 +112,26 @@ fn moongate_rabbita_provider_editor_panel() -> @html.Html {
           moongate_rabbita_input_label(
             "Opus model override", "provider-opus-model", "", false,
           ),
+          moongate_rabbita_select_label("Billing source", "provider-billing", [
+            ("unknown", "Unknown"),
+            ("plan", "Subscription or plan"),
+            ("metered", "Pay per use"),
+          ]),
+          moongate_rabbita_select_label(
+            "At estimated limit",
+            "provider-limit-mode",
+            [
+              ("warn", "Warn only"),
+              ("stop", "Stop new requests"),
+              ("policy", "Policy routes only"),
+            ],
+          ),
+          moongate_rabbita_input_label(
+            "Daily estimate (USD)", "provider-limit-day", "No limit", false,
+          ),
+          moongate_rabbita_input_label(
+            "Monthly estimate (USD)", "provider-limit-month", "No limit", false,
+          ),
           @html.div(class="check-row span-2", [
             moongate_rabbita_check_label(
               "provider-clear-api-key", "Remove stored API key", false,

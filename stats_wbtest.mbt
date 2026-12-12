@@ -841,6 +841,7 @@ test "usage summary aggregates moongate token and cost semantics" {
   assert_true(cache_hit_rate > 0.333 && cache_hit_rate < 0.334)
 
   json_inspect(stats.usage_summary_json(app_type=Some("codex")), content={
+    "estimatedRequests": 1,
     "totalRequests": 1,
     "totalCost": "0.000100",
     "totalInputTokens": 60,
@@ -1208,6 +1209,7 @@ test "usage aggregate lists match moongate route payloads" {
     {
       "appType": "codex",
       "summary": {
+        "estimatedRequests": 1,
         "totalRequests": 1,
         "totalCost": "0.000100",
         "totalInputTokens": 60,
@@ -1222,6 +1224,7 @@ test "usage aggregate lists match moongate route payloads" {
     {
       "appType": "claude",
       "summary": {
+        "estimatedRequests": 1,
         "totalRequests": 1,
         "totalCost": "0.000200",
         "totalInputTokens": 50,
@@ -1238,6 +1241,7 @@ test "usage aggregate lists match moongate route payloads" {
     {
       "providerId": "anthropic",
       "providerName": "Anthropic",
+      "estimatedRequests": 1,
       "requestCount": 1,
       "totalTokens": 55,
       "totalCost": "0.000200",
@@ -1247,6 +1251,7 @@ test "usage aggregate lists match moongate route payloads" {
     {
       "providerId": "codex-oauth",
       "providerName": "Codex OAuth",
+      "estimatedRequests": 1,
       "requestCount": 1,
       "totalTokens": 70,
       "totalCost": "0.000100",
@@ -1257,6 +1262,7 @@ test "usage aggregate lists match moongate route payloads" {
   json_inspect(stats.model_stats_json(), content=[
     {
       "model": "claude-sonnet-4-6",
+      "estimatedRequests": 1,
       "requestCount": 1,
       "totalTokens": 55,
       "totalCost": "0.000200",
@@ -1264,6 +1270,7 @@ test "usage aggregate lists match moongate route payloads" {
     },
     {
       "model": "gpt-5",
+      "estimatedRequests": 1,
       "requestCount": 1,
       "totalTokens": 70,
       "totalCost": "0.000100",
@@ -1271,8 +1278,18 @@ test "usage aggregate lists match moongate route payloads" {
     },
   ])
   json_inspect(stats.usage_data_sources_json(), content=[
-    { "dataSource": "proxy", "requestCount": 1, "totalCostUsd": "0.000100" },
-    { "dataSource": "session", "requestCount": 1, "totalCostUsd": "0.000200" },
+    {
+      "dataSource": "proxy",
+      "estimatedRequests": 1,
+      "requestCount": 1,
+      "totalCostUsd": "0.000100",
+    },
+    {
+      "dataSource": "session",
+      "estimatedRequests": 1,
+      "requestCount": 1,
+      "totalCostUsd": "0.000200",
+    },
   ])
 }
 
@@ -1389,6 +1406,7 @@ test "usage aggregate filters match moongate date and app semantics" {
       app_type=Some("codex"),
     ),
     content={
+      "estimatedRequests": 1,
       "totalRequests": 1,
       "totalCost": "0.000100",
       "totalInputTokens": 100,
@@ -1409,6 +1427,7 @@ test "usage aggregate filters match moongate date and app semantics" {
       {
         "appType": "claude",
         "summary": {
+          "estimatedRequests": 1,
           "totalRequests": 1,
           "totalCost": "0.000200",
           "totalInputTokens": 200,
@@ -1423,6 +1442,7 @@ test "usage aggregate filters match moongate date and app semantics" {
       {
         "appType": "codex",
         "summary": {
+          "estimatedRequests": 1,
           "totalRequests": 1,
           "totalCost": "0.000100",
           "totalInputTokens": 100,
@@ -1446,6 +1466,7 @@ test "usage aggregate filters match moongate date and app semantics" {
       {
         "providerId": "codex-oauth",
         "providerName": "Codex OAuth",
+        "estimatedRequests": 1,
         "requestCount": 1,
         "totalTokens": 120,
         "totalCost": "0.000100",
@@ -1463,6 +1484,7 @@ test "usage aggregate filters match moongate date and app semantics" {
     content=[
       {
         "model": "gpt-5",
+        "estimatedRequests": 1,
         "requestCount": 1,
         "totalTokens": 120,
         "totalCost": "0.000100",
@@ -1539,12 +1561,18 @@ test "usage aggregates deduplicate moongate session imports against proxy logs" 
   assert_true(cache_hit_rate > 0.380 && cache_hit_rate < 0.382)
 
   json_inspect(stats.usage_data_sources_json(), content=[
-    { "dataSource": "proxy", "requestCount": 1, "totalCostUsd": "0.000100" },
+    {
+      "dataSource": "proxy",
+      "estimatedRequests": 1,
+      "requestCount": 1,
+      "totalCostUsd": "0.000100",
+    },
   ])
   json_inspect(stats.provider_stats_json(), content=[
     {
       "providerId": "codex-oauth",
       "providerName": "Codex OAuth",
+      "estimatedRequests": 1,
       "requestCount": 1,
       "totalTokens": 70,
       "totalCost": "0.000100",
@@ -1555,6 +1583,7 @@ test "usage aggregates deduplicate moongate session imports against proxy logs" 
   json_inspect(stats.model_stats_json(), content=[
     {
       "model": "unknown",
+      "estimatedRequests": 1,
       "requestCount": 1,
       "totalTokens": 70,
       "totalCost": "0.000100",
@@ -1679,9 +1708,15 @@ test "moongate session proxy dedup only relaxes cache creation for supported sou
   assert_false(stats.request_log_is_effective(opencode_session))
   assert_true(stats.request_log_is_effective(opencode_proxy))
   json_inspect(stats.usage_data_sources_json(), content=[
-    { "dataSource": "proxy", "requestCount": 2, "totalCostUsd": "0.000000" },
+    {
+      "dataSource": "proxy",
+      "estimatedRequests": 0,
+      "requestCount": 2,
+      "totalCostUsd": "0.000000",
+    },
     {
       "dataSource": "session_log",
+      "estimatedRequests": 0,
       "requestCount": 1,
       "totalCostUsd": "0.000000",
     },
@@ -1713,6 +1748,7 @@ test "provider stats use moongate session provider fallback names" {
     {
       "providerId": "_codex_session",
       "providerName": "Codex (Session)",
+      "estimatedRequests": 1,
       "requestCount": 1,
       "totalTokens": 70,
       "totalCost": "0.000100",
@@ -1757,6 +1793,7 @@ fn moon_test_rollup(
     request_model: None,
     pricing_model: None,
     request_count,
+    estimated_count: 0,
     success_count,
     input_tokens,
     output_tokens,
@@ -1901,6 +1938,7 @@ test "usage rollups aggregate old effective rows like moongate daily rollups" {
     assert_eq(usage_daily_rollup_fresh_input_tokens(rollup), 60)
 
     json_inspect(stats.usage_summary_json(), content={
+      "estimatedRequests": 2,
       "totalRequests": 2,
       "totalCost": "0.000300",
       "totalInputTokens": 80,
@@ -1915,6 +1953,7 @@ test "usage rollups aggregate old effective rows like moongate daily rollups" {
       {
         "providerId": "codex-oauth",
         "providerName": "Codex OAuth",
+        "estimatedRequests": 1,
         "requestCount": 1,
         "totalTokens": 70,
         "totalCost": "0.000100",
@@ -1925,6 +1964,7 @@ test "usage rollups aggregate old effective rows like moongate daily rollups" {
     json_inspect(stats.model_stats_json(app_type=Some("codex")), content=[
       {
         "model": "unknown",
+        "estimatedRequests": 1,
         "requestCount": 1,
         "totalTokens": 70,
         "totalCost": "0.000100",

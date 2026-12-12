@@ -83,6 +83,11 @@ fn ProxyService::register_inference_routes(
     self.handle_codex_responses(auth, usage, session, model, r, w, compact=true)
   })
   router.add_handler(Get, "/v1/models", (_, w) => self.handle_models(w, model))
+  router.add_handler(Get, "/openclaw/v1/progress", (r, w) => {
+    let key = r.headers.get("x-moongate-round").unwrap_or("")
+    w.header().set("Cache-Control", "no-store")
+    write_usage_json(w, { "phase": usage.stats.round_state(key) })
+  })
   router.add_handler(Get, "/openclaw/v1/models", (_, w) => {
     self.handle_models_for_app(w, "openclaw", model)
   })
