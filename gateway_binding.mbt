@@ -160,39 +160,46 @@ async fn moon_binding_existing_moondesk_runtime(
 }
 
 ///|
-async fn moon_binding_moondesk_manifest_matches(
-  root : String,
-  base_url : String,
-  model : String,
-) -> Bool {
+async fn moon_binding_moon_entry(root : String) -> Json? {
   let text = @fsx.read_file(moon_binding_moondesk_provider_path(root)) catch {
-    _ => return false
+    _ => return None
   }
-  let json = @json.parse(text) catch { _ => return false }
-  guard json is Object(obj) else { return false }
-  guard obj.get("providers") is Some(Object(providers)) else { return false }
-  guard providers.get("moongate") is Some(Object(provider)) else {
-    return false
+  let json = @json.parse(text) catch { _ => return None }
+  guard json is { "providers": { "moongate": Object(entry), .. }, .. } else {
+    return None
   }
-  if json_string_from_map(provider, "baseUrl") != Some(base_url) {
-    return false
-  }
-  guard provider.get("models") is Some(Array(models)) else { return false }
-  models.any(item => {
-    guard item is Object(model_obj) else { false }
-    json_string_from_map(model_obj, "id") == Some(model)
-  })
+  Some(Json::object(entry))
 }
 
 ///|
-async fn moon_binding_moongate_provider_exists(root : String) -> Bool {
-  let text = @fsx.read_file(moon_binding_moondesk_provider_path(root)) catch {
-    _ => return false
+fn moon_binding_target(app_type : String) -> String {
+  match app_type {
+    "moondesk" | "moonclaw" => "moon-workspace"
+    _ => app_type
   }
-  let json = @json.parse(text) catch { _ => return false }
-  guard json is Object(obj) else { return false }
-  guard obj.get("providers") is Some(Object(providers)) else { return false }
-  providers.get("moongate") is Some(Object(_))
+}
+
+///|
+fn moon_binding_display_url(address : String?) -> String? {
+  guard address is Some(url) &&
+    (url.has_prefix("http://") || url.has_prefix("https://")) else {
+    return None
+  }
+  let (origin, path) = split_origin_and_path(url)
+  if origin.contains("@") || origin.contains("?") || origin.contains("#") {
+    return None
+  }
+  match path {
+    "/openclaw/v1" | "/v1" | "/codex/v1" | "/claude-desktop" | "" | "/" =>
+      Some(url)
+    _ => Some(origin + "/…")
+  }
+}
+
+///|
+fn moon_binding_model_matches(entry : Json?, model : String) -> Bool {
+  guard entry is Some({ "models": Array(models), .. }) else { return false }
+  models.any(item => json_string_field(item, "id") == Some(model))
 }
 
 ///|
@@ -203,15 +210,23 @@ async fn moon_binding_write_moondesk_provider(
   model : String,
 ) -> Result[String, String] {
   let path = moon_binding_moondesk_provider_path(root)
-  let existing = @fsx.read_file(path) catch { _ => "" }
-  let json = @json.parse(existing) catch { _ => Json::object({}) }
-  let obj = match json {
-    Object(obj) => obj
-    _ => {}
+  let json = if @fsx.exists_as_file(path) {
+    let existing = @fsx.read_file(path) catch {
+      _ => return Err("Cannot read MoonDesk provider manifest")
+    }
+    @json.parse(existing) catch {
+      _ => return Err("MoonDesk provider manifest is invalid")
+    }
+  } else {
+    Json::object({})
+  }
+  guard json is Object(obj) else {
+    return Err("MoonDesk provider manifest is invalid")
   }
   let providers = match obj.get("providers") {
     Some(Object(providers)) => providers
-    _ => {}
+    None => {}
+    _ => return Err("MoonDesk provider manifest is invalid")
   }
   guard moongate_moonclaw_providers_file_json(host~, port~, model~)
     is { "providers": { "moongate": provider, .. }, .. } else {
@@ -292,7 +307,12 @@ async fn moon_binding_remove_moondesk_provider(
   root : String,
 ) -> Result[Unit, String] {
   let path = moon_binding_moondesk_provider_path(root)
-  let text = @fsx.read_file(path) catch { _ => return Ok(()) }
+  if !@fsx.exists_as_file(path) {
+    return Ok(())
+  }
+  let text = @fsx.read_file(path) catch {
+    _ => return Err("Cannot read MoonDesk provider manifest")
+  }
   let json = @json.parse(text) catch {
     _ => return Err("MoonDesk provider manifest is invalid")
   }
@@ -522,16 +542,22 @@ async fn ProxyService::app_binding_status_json(
         None => @suite.default_model()
       }
       let manifest_path = moon_binding_moondesk_provider_path(root)
-      managed = moon_binding_moongate_provider_exists(root)
+      let entry = moon_binding_moon_entry(root)
+      managed = entry is Some(_)
+      configured_url = match entry {
+        Some(item) => json_string_field(item, "baseUrl")
+        None => None
+      }
       bound = moon_binding_moonclaw_initialized(root) &&
-        moon_binding_moondesk_manifest_matches(root, expected, model) &&
+        configured_url == Some(expected) &&
+        moon_binding_model_matches(entry, model) &&
         (
           app_type == "moonclaw" ||
           moon_binding_moondesk_service_configured(root)
         )
       stale = managed && !bound
       config_path = manifest_path
-      configured_url = if managed { Some(expected) } else { None }
+
       expected_url = Some(expected)
     }
     "codex" => {
@@ -579,14 +605,14 @@ async fn ProxyService::app_binding_status_json(
       None => Json::null()
     },
     "bindingMode": Json::string(mode),
+    "bindingTarget": Json(moon_binding_target(app_type)),
     "bindingState": Json::string(state),
     "managedBindingFound": Json::boolean(managed),
     "bound": Json::boolean(bound),
     "configPath": Json::string(config_path),
-    "configuredUrl": match configured_url {
-      Some(url) => Json::string(url)
-      None => Json::null()
-    },
+    "configuredUrl": optional_string_json(
+      moon_binding_display_url(configured_url),
+    ),
     "expectedUrl": match expected_url {
       Some(url) => Json::string(url)
       None => Json::null()

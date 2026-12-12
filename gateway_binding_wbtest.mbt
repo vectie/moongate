@@ -83,7 +83,7 @@ async test "MoonClaw binding owns only the moongate provider entry" {
         } : Json).stringify(),
       create=0o600,
     )
-    assert_false(moon_binding_moongate_provider_exists(tmpdir))
+    assert_false(moon_binding_moon_entry(tmpdir) is Some(_))
     guard moon_binding_write_moondesk_provider(
         tmpdir, "127.0.0.1", 18081, "openai/gpt-5.6-sol",
       )
@@ -104,7 +104,23 @@ async test "MoonClaw binding owns only the moongate provider entry" {
       moongate["baseUrl"],
       Json::string("http://127.0.0.1:18081/openclaw/v1"),
     )
-    assert_true(moon_binding_moongate_provider_exists(tmpdir))
+    assert_true(moon_binding_moon_entry(tmpdir) is Some(_))
+    let entry = moon_binding_moon_entry(tmpdir)
+    assert_true(moon_binding_model_matches(entry, "openai/gpt-5.6-sol"))
+    assert_false(moon_binding_model_matches(entry, "another-model"))
+    assert_eq(moon_binding_target("moondesk"), moon_binding_target("moonclaw"))
+    assert_false(
+      moon_binding_target("codex") == moon_binding_target("moondesk"),
+    )
+    assert_eq(
+      moon_binding_display_url(Some("http://127.0.0.1:18081/openclaw/v1")),
+      Some("http://127.0.0.1:18081/openclaw/v1"),
+    )
+    assert_eq(moon_binding_display_url(Some("https://user:key@host/v1")), None)
+    assert_eq(
+      moon_binding_display_url(Some("https://host/v1?key=secret")),
+      Some("https://host/…"),
+    )
     guard moon_binding_remove_moondesk_provider(tmpdir) is Ok(_) else {
       fail("expected MoonGate provider removal")
     }
@@ -116,7 +132,13 @@ async test "MoonClaw binding owns only the moongate provider entry" {
     }
     assert_true(after_providers.get("direct") is Some(_))
     assert_true(after_providers.get("moongate") is None)
-    assert_false(moon_binding_moongate_provider_exists(tmpdir))
+    assert_false(moon_binding_moon_entry(tmpdir) is Some(_))
+    @fsx.write_to_file(provider_path, "malformed")
+    assert_true(
+      moon_binding_write_moondesk_provider(tmpdir, "127.0.0.1", 1, "test")
+      is Err(_),
+    )
+    assert_eq(@fsx.read_file(provider_path), "malformed")
   })
 }
 
