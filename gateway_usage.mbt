@@ -88,14 +88,6 @@ fn UsageService::begin_request(
 }
 
 ///|
-fn UsageRequest::first_stream_event_ms(
-  self : UsageRequest,
-  current : Int32?,
-) -> Int32? {
-  moon_first_stream_event_ms(current, Some(self.context.started_at_ms))
-}
-
-///|
 fn UsageService::set_active_target(
   self : UsageService,
   app_type : String,
@@ -460,25 +452,42 @@ async fn UsageRequest::record_success_usage_with_provider(
 }
 
 ///|
-async fn UsageRequest::record_success_stream_usage_with_provider(
+async fn UsageRequest::settle_model(
   self : UsageRequest,
   proxy : ProxyService,
-  usage : TokenUsage?,
-  response_bytes : Int32,
-  record_provider~ : Bool = true,
-  first_token_ms~ : Int32? = None,
-  skip_empty_usage~ : Bool = false,
+  tokens : TokenUsage?,
+  bytes : Int32,
 ) -> Unit {
-  if record_provider {
-    self.record_provider_result(proxy, true)
+  let context = self.context
+  guard !context.completed else { return }
+  let progress = context.progress
+  let failure = match progress.outcome {
+    Completed | ToolCall => {
+      self.record_provider_result(proxy, true)
+      None
+    }
+    Cancelled | Incomplete => {
+      self.release_provider_permit_neutral(proxy)
+      Some(progress.outcome.id())
+    }
+    Pending | UpstreamFailure => {
+      self.record_provider_result(proxy, false)
+      Some(progress.outcome.id())
+    }
   }
-  self.record_success_stream_usage(
-    usage,
-    response_bytes,
+  context.trace["outcome"] = Json(progress.outcome.id())
+  context.trace["firstEventMs"] = optional_int_json(progress.first_event_ms)
+  context.trace["usageReported"] = Json(tokens is Some(_))
+  self.service.stats.record_model_result(
+    context,
+    tokens.unwrap_or(TokenUsage::empty()),
+    bytes,
     self.service.pricing_override_rows(),
-    first_token_ms~,
-    skip_empty_usage~,
+    self.service.pricing_deleted_model_ids,
+    progress.first_output_ms,
+    failure,
   )
+  self.service.stats.save_persistent_store()
 }
 
 ///|
@@ -494,39 +503,6 @@ async fn UsageRequest::record_success_usage(
     response_bytes,
     pricing_overrides,
     self.service.pricing_deleted_model_ids,
-  )
-  self.service.stats.save_persistent_store()
-}
-
-///|
-async fn UsageRequest::record_success_stream_usage(
-  self : UsageRequest,
-  usage : TokenUsage?,
-  response_bytes : Int32,
-  pricing_overrides : Array[ModelPricing],
-  first_token_ms~ : Int32? = None,
-  skip_empty_usage~ : Bool = false,
-) -> Unit {
-  if skip_empty_usage {
-    match usage {
-      Some(usage) if usage.has_billable_tokens() => ()
-      _ => {
-        self.service.stats.record_success_without_usage_log(
-          self.context,
-          response_bytes,
-        )
-        self.service.stats.save_persistent_store()
-        return
-      }
-    }
-  }
-  self.service.stats.record_success_usage_with_pricing(
-    self.context,
-    usage.unwrap_or(TokenUsage::empty()),
-    response_bytes,
-    pricing_overrides,
-    self.service.pricing_deleted_model_ids,
-    first_token_ms~,
   )
   self.service.stats.save_persistent_store()
 }

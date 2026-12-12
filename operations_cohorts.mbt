@@ -90,11 +90,7 @@ fn RetainedCohort::add(self : RetainedCohort, log : RequestLog) -> Unit {
   self.oldest = Some(self.oldest.unwrap_or(log.created_at).min(log.created_at))
   self.newest = Some(self.newest.unwrap_or(log.created_at).max(log.created_at))
   // An error-bearing 2xx is not a successful timing sample.
-  if log.status_code < 200 ||
-    log.status_code >= 300 ||
-    log.error_message is Some(_) {
-    return
-  }
+  guard request_log_is_success(log) else { return }
   self.successful += 1
   if log.model.is_empty() {
     self.missing_response_model += 1

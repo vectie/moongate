@@ -6,6 +6,7 @@ const USAGE_ROLLUP_RETAIN_DAYS = 30
 
 ///|
 priv struct RequestLog {
+  route : Json?
   // All persisted fields are immutable. Repricing replaces the whole log,
   // so a cached row never survives a change to its accounting values.
   mut cached_store_json : String?
@@ -128,6 +129,7 @@ fn UsageDailyRollup::to_json(self : UsageDailyRollup) -> Json {
 
 ///|
 fn RequestLog::new(
+  route~ : Json? = None,
   request_id~ : String,
   provider_id~ : String,
   app_type~ : String,
@@ -155,6 +157,7 @@ fn RequestLog::new(
 ) -> RequestLog {
   {
     cached_store_json: None,
+    route,
     request_id,
     provider_id,
     provider_name,
@@ -187,7 +190,7 @@ fn RequestLog::new(
 
 ///|
 fn RequestLog::to_json(self : RequestLog) -> Json {
-  Json({
+  let obj : Map[String, Json] = {
     "request_id": Json::string(self.request_id),
     "provider_id": Json::string(self.provider_id),
     "provider_name": optional_string_json(self.provider_name),
@@ -217,7 +220,11 @@ fn RequestLog::to_json(self : RequestLog) -> Json {
     "provider_type": optional_string_json(self.provider_type),
     "created_at": Json::number(self.created_at.to_double()),
     "data_source": Json::string(self.data_source),
-  })
+  }
+  if self.route is Some(route) {
+    obj["route"] = route
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -265,6 +272,8 @@ priv struct ActiveTarget {
 
 ///|
 priv struct UsageRequestContext {
+  progress : ModelProgress
+  trace : Map[String, Json]
   request_id : String
   started_at_ms : Int32
   mut app_type : String?
@@ -285,6 +294,8 @@ priv struct UsageRequestContext {
 fn UsageRequestContext::new(started_at_ms : Int32) -> UsageRequestContext {
   {
     request_id: generate_request_log_id(),
+    progress: ModelProgress::new(),
+    trace: {},
     started_at_ms,
     app_type: None,
     model: None,
@@ -537,18 +548,6 @@ fn TrafficStats::record_success_usage(
 }
 
 ///|
-fn TrafficStats::record_success_without_usage_log(
-  self : TrafficStats,
-  context : UsageRequestContext,
-  response_bytes : Int32,
-) -> Unit {
-  self.successful_responses += 1
-  self.response_bytes += response_bytes
-  self.last_error = None
-  self.finish_request(context)
-}
-
-///|
 fn TrafficStats::record_success_usage_with_pricing(
   self : TrafficStats,
   context : UsageRequestContext,
@@ -558,18 +557,48 @@ fn TrafficStats::record_success_usage_with_pricing(
   deleted_model_ids : Map[String, Bool],
   first_token_ms~ : Int32? = None,
 ) -> Unit {
-  self.successful_responses += 1
+  self.record_model_result(
+    context,
+    usage,
+    response_bytes,
+    pricing_overrides,
+    deleted_model_ids,
+    first_token_ms,
+    None,
+  )
+}
+
+///|
+fn TrafficStats::record_model_result(
+  self : TrafficStats,
+  context : UsageRequestContext,
+  usage : TokenUsage,
+  response_bytes : Int32,
+  pricing_overrides : Array[ModelPricing],
+  deleted_model_ids : Map[String, Bool],
+  first_token_ms : Int32?,
+  failure : String?,
+) -> Unit {
+  guard !context.completed else { return }
+  if failure is Some(reason) {
+    self.failed_responses += 1
+    if reason != "cancelled" {
+      self.upstream_errors += 1
+    }
+  } else {
+    self.successful_responses += 1
+  }
   self.input_tokens += usage.input_tokens
   self.output_tokens += usage.output_tokens
   self.cache_read_tokens += usage.cache_read_tokens
   self.cache_creation_tokens += usage.cache_creation_tokens
   self.response_bytes += response_bytes
-  self.last_error = None
+  self.last_error = failure
   self.record_completed_request(
     context,
     200,
     usage,
-    None,
+    failure,
     pricing_overrides~,
     deleted_model_ids~,
     first_token_ms~,
@@ -606,7 +635,8 @@ fn TrafficStats::record_completed_request(
     Some(request_model) => Some(request_model)
     None => Some(model)
   }
-  let logged_model = if error_message is Some(_) {
+  let transport_error = status_code >= 400
+  let logged_model = if transport_error {
     request_model.unwrap_or(model)
   } else {
     model
@@ -620,7 +650,7 @@ fn TrafficStats::record_completed_request(
   let pricing = find_model_pricing(
     pricing_model, pricing_overrides, deleted_model_ids,
   )
-  let cost_multiplier = if error_message is Some(_) {
+  let cost_multiplier = if transport_error {
     "1.0"
   } else {
     context.cost_multiplier
@@ -639,19 +669,18 @@ fn TrafficStats::record_completed_request(
   }
   self.record_request_log(
     RequestLog::new(
+      route=if context.trace.is_empty() {
+        None
+      } else {
+        Some(Json::object(context.trace.copy()))
+      },
       request_id~,
       provider_id=context.provider_id.unwrap_or("unknown"),
       provider_name=context.provider_name,
       app_type~,
       model=logged_model,
       request_model~,
-      pricing_model=Some(
-        if error_message is Some(_) {
-          ""
-        } else {
-          pricing_model
-        },
-      ),
+      pricing_model=Some(if transport_error { "" } else { pricing_model }),
       usage~,
       input_cost_usd=cost.input_cost_usd,
       output_cost_usd=cost.output_cost_usd,
@@ -792,6 +821,7 @@ fn TrafficStats::backfill_missing_usage_costs_for_model(
       is_streaming=log.is_streaming,
       latency_ms=log.latency_ms,
       first_token_ms=log.first_token_ms,
+      route=log.route,
       duration_ms=log.duration_ms,
       status_code=log.status_code,
       error_message=log.error_message,
@@ -858,6 +888,7 @@ fn TrafficStats::backfill_missing_usage_costs(
       is_streaming=log.is_streaming,
       latency_ms=log.latency_ms,
       first_token_ms=log.first_token_ms,
+      route=log.route,
       duration_ms=log.duration_ms,
       status_code=log.status_code,
       error_message=log.error_message,
@@ -1786,6 +1817,9 @@ fn RequestLog::to_moon_request_log_detail_json(self : RequestLog) -> Json {
     "errorMessage": optional_string_json(self.error_message),
     "createdAt": Json::number(self.created_at.to_double()),
   }
+  if self.route is Some(route) {
+    obj["route"] = route
+  }
   match self.request_model {
     Some(model) => obj.set("requestModel", Json::string(model))
     None => ()
@@ -1896,7 +1930,7 @@ fn request_logs_match_proxy_dedup(
 
 ///|
 fn request_log_is_success(log : RequestLog) -> Bool {
-  log.status_code >= 200 && log.status_code < 300
+  log.status_code >= 200 && log.status_code < 300 && log.error_message is None
 }
 
 ///|

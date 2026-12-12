@@ -69,6 +69,36 @@ fn codex_chat_bridge_request(
 }
 
 ///|
+fn apply_openclaw_codex_reasoning(
+  app_type : String,
+  request : Json,
+  effort : String?,
+) -> Json {
+  guard app_type == "openclaw" &&
+    effort is Some(effort) &&
+    ["low", "medium", "high", "xhigh"].contains(effort) &&
+    request is Object(fields) else {
+    return request
+  }
+  let updated = fields.copy()
+  let reasoning = match fields.get("reasoning") {
+    Some(Object(reasoning)) => reasoning.copy()
+    _ => Map([])
+  }
+  reasoning["effort"] = Json::string(effort)
+  updated["reasoning"] = Json::object(reasoning)
+  Json::object(updated)
+}
+
+///|
+fn openclaw_codex_request(app_type : String, request : Json) -> Json {
+  let effort = @os.getenv("MOONGATE_OPENCLAW_CODEX_REASONING_EFFORT") catch {
+    _ => None
+  }
+  apply_openclaw_codex_reasoning(app_type, request, effort)
+}
+
+///|
 async fn ProxyService::handle_codex_responses(
   self : ProxyService,
   auth : AuthService,
@@ -359,46 +389,34 @@ async fn ProxyService::forward_non_streaming_chat_completion(
           accept="application/json",
           session_id~,
         )
-        let response = client.post("/backend-api/codex/responses", request)
+        let response = client.post(
+          "/backend-api/codex/responses",
+          openclaw_codex_request(app_type, request),
+        )
         let response_body = client.read_all().text()
         client.close()
         (response, response_body)
       }
     }
     if response.code == 200 {
-      let parsed : Result[Json, Error] = moon_result(() => {
-        @json.parse(response_body)
-      })
-      match parsed {
-        Ok(json) => {
-          ignore(session_store.codex_chat_history.record_response(json))
-          let token_usage = token_usage_or_response_model(
-            token_usage_from_codex_response_auto(json),
-            json,
-            ["model"],
-          )
-          let chat_response = codex_response_to_openai_chat_completion(
-            json, response_model,
-          )
-          let chat_response_body = chat_response.stringify()
-          usage.record_success_usage_with_provider(
-            self,
-            token_usage,
-            chat_response_body.length(),
-          )
-          w.header().set("Content-Type", "application/json")
-          w.write_header(@status.Ok)
-          w.write(chat_response_body)
-        }
-        Err(_) => {
-          usage.record_internal_error_with_provider(self)
-          w.header().set("Content-Type", "application/json")
-          w.write_header(@status.InternalServerError)
-          w.write(
-            "{\"error\":{\"message\":\"Failed to parse Codex response\",\"type\":\"server_error\"}}",
-          )
-        }
+      let json = @json.parse(response_body) catch { _ => Json::null() }
+      guard usage.accept_model_body(
+        self,
+        json,
+        "openai_responses",
+        response_body.length(),
+        token_usage_from_codex_response_auto(json),
+        w,
+      ) else {
+        return
       }
+      ignore(session_store.codex_chat_history.record_response(json))
+      let chat_response = codex_response_to_openai_chat_completion(
+        json, response_model,
+      )
+      w.header().set("Content-Type", "application/json")
+      w.write_header(@status.Ok)
+      w.write(chat_response.stringify())
       w.flush()
       return
     }
@@ -543,7 +561,10 @@ async fn ProxyService::forward_streaming_chat_completion(
           accept="text/event-stream",
           session_id~,
         )
-        let response = client.post("/backend-api/codex/responses", request)
+        let response = client.post(
+          "/backend-api/codex/responses",
+          openclaw_codex_request(app_type, request),
+        )
         (client, response, false)
       }
     }
@@ -614,96 +635,10 @@ async fn ProxyService::forward_streaming_chat_completion(
         return
       }
       Some(first_line) => {
-        w.header().set("Content-Type", "text/event-stream")
-        w.header().set("Cache-Control", "no-cache")
-        w.header().set("Connection", "keep-alive")
-        w.write_header(@status.Ok)
-        let id = generate_chat_completion_id()
-        let created = @os.unix_seconds()
-        let stream_events : Array[Json] = []
-        if !use_chat_bridge {
-          w.write(
-            "data: \{openai_chat_role_chunk(id, response_model, created).stringify()}\n\n",
-          )
-          w.flush()
-        }
-        usage.record_provider_result(self, true)
-        let mut response_bytes = 0
-        let mut first_token_ms : Int32? = None
-        if first_line is [.. "data: ", .. rest] {
-          let data = rest.trim().to_owned()
-          if use_chat_bridge {
-            if push_sse_json_event(stream_events, data) {
-              first_token_ms = usage.first_stream_event_ms(first_token_ms)
-            }
-            response_bytes += first_line.length() + 2
-            w.write(first_line)
-            w.write("\n\n")
-            w.flush()
-          } else if data != "[DONE]" {
-            if push_sse_json_event(stream_events, data) {
-              first_token_ms = usage.first_stream_event_ms(first_token_ms)
-            }
-            if codex_stream_event_to_openai_chat_chunk(
-                data, id, response_model, created,
-              )
-              is Some(chunk) {
-              let payload = chunk.stringify()
-              response_bytes += payload.length()
-              w.write("data: \{payload}\n\n")
-              w.flush()
-            }
-          }
-        }
-        while client.read_until("\n") is Some(line) {
-          guard line is [.. "data: ", .. rest] else { continue }
-          let data = rest.trim().to_owned()
-          if use_chat_bridge {
-            response_bytes += line.length() + 2
-            if data != "[DONE]" {
-              if push_sse_json_event(stream_events, data) {
-                first_token_ms = usage.first_stream_event_ms(first_token_ms)
-              }
-            }
-            w.write(line)
-            w.write("\n\n")
-            w.flush()
-            if data == "[DONE]" {
-              break
-            }
-            continue
-          }
-          if data == "[DONE]" {
-            break
-          }
-          if push_sse_json_event(stream_events, data) {
-            first_token_ms = usage.first_stream_event_ms(first_token_ms)
-          }
-          if codex_stream_event_to_openai_chat_chunk(
-              data, id, response_model, created,
-            )
-            is Some(chunk) {
-            let payload = chunk.stringify()
-            response_bytes += payload.length()
-            w.write("data: \{payload}\n\n")
-            w.flush()
-          }
-        }
-        client.close()
-        ignore(
-          session_store.codex_chat_history.record_stream_events(stream_events),
+        self.forward_model_stream(
+          usage, session_store, client, first_line, use_chat_bridge, true, response_model,
+          request, w,
         )
-        usage.record_success_stream_usage_with_provider(
-          self,
-          token_usage_from_codex_stream_events_auto(stream_events),
-          response_bytes,
-          record_provider=false,
-          first_token_ms~,
-        )
-        if !use_chat_bridge {
-          w.write("data: [DONE]\n\n")
-        }
-        w.flush()
         return
       }
     }
@@ -834,7 +769,10 @@ async fn ProxyService::forward_non_streaming_codex_response(
           accept="application/json",
           session_id~,
         )
-        let response = client.post(endpoint, request)
+        let response = client.post(
+          endpoint,
+          openclaw_codex_request(app_type, request),
+        )
         let response_body = client.read_all().text()
         client.close()
         (response, response_body)
@@ -844,22 +782,18 @@ async fn ProxyService::forward_non_streaming_codex_response(
       let parsed : Result[Json, Error] = moon_result(() => {
         @json.parse(response_body)
       })
-      let token_usage = match parsed {
-        Ok(json) => {
-          ignore(session_store.codex_chat_history.record_response(json))
-          token_usage_or_response_model(
-            token_usage_from_codex_response_auto(json),
-            json,
-            ["model"],
-          )
-        }
-        Err(_) => TokenUsage::empty()
-      }
-      usage.record_success_usage_with_provider(
+      let json = parsed.unwrap_or(Json::null())
+      guard usage.accept_model_body(
         self,
-        token_usage,
+        json,
+        "openai_responses",
         response_body.length(),
-      )
+        token_usage_from_codex_response_auto(json),
+        w,
+      ) else {
+        return
+      }
+      ignore(session_store.codex_chat_history.record_response(json))
       w.header().set("Content-Type", "application/json")
       w.write_header(@status.Ok)
       w.write(response_body)
@@ -1014,7 +948,10 @@ async fn ProxyService::forward_streaming_codex_response(
           accept="text/event-stream",
           session_id~,
         )
-        let response = client.post(endpoint, outbound_request)
+        let response = client.post(
+          endpoint,
+          openclaw_codex_request(app_type, outbound_request),
+        )
         (client, response, false)
       }
     }
@@ -1085,96 +1022,17 @@ async fn ProxyService::forward_streaming_codex_response(
         return
       }
       Some(first_line) => {
-        w.header().set("Content-Type", "text/event-stream")
-        w.header().set("Cache-Control", "no-cache")
-        w.header().set("Connection", "keep-alive")
-        w.write_header(@status.Ok)
-        let mut response_bytes = 0
-        let stream_events : Array[Json] = []
-        let mut first_token_ms : Int32? = None
-        let chat_state = ChatToCodexResponsesStreamState::new_with_context(
+        self.forward_model_stream(
+          usage,
+          session_store,
+          client,
+          first_line,
+          use_chat_bridge,
+          false,
           codex_request_model(request, model),
-          codex_chat_tool_context_from_responses_request(outbound_request),
+          outbound_request,
+          w,
         )
-        if first_line is [.. "data: ", .. rest] {
-          let data = rest.trim().to_owned()
-          if use_chat_bridge {
-            let before = stream_events.length()
-            let (_, bytes) = write_chat_provider_codex_stream_data(
-              w, data, chat_state, stream_events,
-            )
-            response_bytes += bytes
-            if stream_events.length() > before {
-              first_token_ms = usage.first_stream_event_ms(first_token_ms)
-            }
-          } else {
-            if data != "[DONE]" {
-              if push_sse_json_event(stream_events, data) {
-                first_token_ms = usage.first_stream_event_ms(first_token_ms)
-              }
-            }
-            response_bytes += first_line.length() + 1
-            w.write(first_line)
-            w.write("\n")
-            w.flush()
-          }
-        } else if !use_chat_bridge {
-          response_bytes += first_line.length() + 1
-          w.write(first_line)
-          w.write("\n")
-          w.flush()
-        }
-        usage.record_provider_result(self, true)
-        while client.read_until("\n") is Some(line) {
-          if use_chat_bridge {
-            guard line is [.. "data: ", .. rest] else { continue }
-            let data = rest.trim().to_owned()
-            let before = stream_events.length()
-            let (done, bytes) = write_chat_provider_codex_stream_data(
-              w, data, chat_state, stream_events,
-            )
-            response_bytes += bytes
-            if stream_events.length() > before {
-              first_token_ms = usage.first_stream_event_ms(first_token_ms)
-            }
-            if done {
-              break
-            }
-          } else {
-            response_bytes += line.length() + 1
-            if line is [.. "data: ", .. rest] {
-              let data = rest.trim().to_owned()
-              if data != "[DONE]" {
-                if push_sse_json_event(stream_events, data) {
-                  first_token_ms = usage.first_stream_event_ms(first_token_ms)
-                }
-              }
-            }
-            w.write(line)
-            w.write("\n")
-            w.flush()
-          }
-        }
-        client.close()
-        if use_chat_bridge {
-          let (_, bytes) = write_chat_provider_codex_stream_data(
-            w, "[DONE]", chat_state, stream_events,
-          )
-          response_bytes += bytes
-          w.write("data: [DONE]\n\n")
-        }
-        ignore(
-          session_store.codex_chat_history.record_stream_events(stream_events),
-        )
-        usage.record_success_stream_usage_with_provider(
-          self,
-          token_usage_from_codex_stream_events_auto(stream_events),
-          response_bytes,
-          record_provider=false,
-          first_token_ms~,
-          skip_empty_usage=use_chat_bridge,
-        )
-        w.flush()
         return
       }
     }

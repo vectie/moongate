@@ -92,11 +92,17 @@ async test "usage service owns proxy status target and pricing state" {
 test "usage service owns stream first-event timing" {
   let usage = UsageService::new()
   let request = usage.begin_request(4)
-  assert_true(request.first_stream_event_ms(Some(12)) is Some(12))
-  guard request.first_stream_event_ms(None) is Some(elapsed) else {
-    fail("expected first event timing")
-  }
-  assert_true(elapsed >= 0)
+  let p = request.context.progress
+  p.observe({ "type": "response.created" }, request.context.started_at_ms)
+  assert_true(p.first_event_ms is Some(_))
+  assert_eq(p.first_output_ms, None)
+  let first = p.first_event_ms
+  p.observe(
+    { "type": "response.output_text.delta", "delta": "Hi" },
+    request.context.started_at_ms,
+  )
+  assert_eq(p.first_event_ms, first)
+  assert_true(p.first_output_ms is Some(_))
 }
 
 ///|
@@ -233,10 +239,11 @@ async test "usage service owns completion and error accounting without gateway" 
   let request = usage.begin_request(16)
   request.record_request_context("codex", "gpt-5")
   request.record_stream_mode(true)
-  request.record_success_stream_usage(None, 24, [], skip_empty_usage=true)
+  request.context.progress.outcome = Completed
+  request.settle_model(Gateway::new(port=0).proxy, None, 24)
   assert_eq(usage.stats.total_requests, 2)
   assert_eq(usage.stats.successful_responses, 2)
-  assert_eq(usage.stats.request_logs.length(), 1)
+  assert_eq(usage.stats.request_logs.length(), 2)
 
   usage.begin_request(8).record_bad_request()
   usage.begin_request(8).record_unauthorized()

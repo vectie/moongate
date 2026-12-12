@@ -64,21 +64,6 @@ pub fn Gateway::port(self : Gateway) -> Int32 {
 }
 
 ///|
-fn moon_first_stream_event_ms(
-  current : Int32?,
-  started_at_ms : Int32?,
-) -> Int32? {
-  match current {
-    Some(_) => current
-    None =>
-      match started_at_ms {
-        Some(started_at) => Some(max_int(@async.now().to_int() - started_at, 0))
-        None => Some(0)
-      }
-  }
-}
-
-///|
 fn ProviderRouteTarget::can_use_codex_compatible_upstream(
   self : ProviderRouteTarget,
 ) -> Bool {

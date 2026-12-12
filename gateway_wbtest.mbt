@@ -2443,8 +2443,8 @@ async test "usage accounting is owned by usage service" {
   let old_gateway_sources = auth_source + misc_source + provider_source
   for
     helper in [
-      "record_success_usage_with_provider", "record_success_stream_usage_with_provider",
-      "record_bad_request_with_provider", "record_unauthorized_with_provider", "record_upstream_error_status_with_provider",
+      "record_success_usage_with_provider", "settle_model", "record_bad_request_with_provider",
+      "record_unauthorized_with_provider", "record_upstream_error_status_with_provider",
       "record_internal_error_with_provider", "record_provider_result", "release_provider_permit_neutral",
     ] {
     assert_true(usage_source.contains("UsageRequest::\{helper}("))
@@ -5614,7 +5614,8 @@ async test "gateway records billable moongate stream usage once" {
   let _ = gateway.proxy.activate_provider(usage, "codex")
   usage.record_request_context("codex", "gpt-5", provider_type=Some("codex"))
   usage.record_stream_mode(true)
-  usage.record_success_stream_usage_with_provider(
+  usage.context.progress.outcome = Completed
+  usage.settle_model(
     gateway.proxy,
     Some(
       TokenUsage::new(
@@ -5650,11 +5651,8 @@ async test "gateway records all zero moongate stream usage request log" {
   let _ = gateway.proxy.activate_provider(usage, "codex")
   usage.record_request_context("codex", "gpt-5", provider_type=Some("codex"))
   usage.record_stream_mode(true)
-  usage.record_success_stream_usage_with_provider(
-    gateway.proxy,
-    Some(TokenUsage::empty()),
-    42,
-  )
+  usage.context.progress.outcome = Completed
+  usage.settle_model(gateway.proxy, Some(TokenUsage::empty()), 42)
   assert_eq(gateway.usage.stats.successful_responses, 1)
   assert_eq(gateway.usage.stats.response_bytes, 42)
   assert_eq(gateway.usage.stats.request_logs.length(), 1)
@@ -5668,21 +5666,21 @@ async test "gateway records all zero moongate stream usage request log" {
 }
 
 ///|
-async test "gateway skips all zero moongate transformed stream usage log" {
+async test "gateway retains unmetered moongate transformed stream usage log" {
   let gateway = Gateway::new(port=0)
   let usage = gateway.usage.begin_request(10)
   let _ = gateway.proxy.activate_provider(usage, "codex")
   usage.record_request_context("codex", "gpt-5", provider_type=Some("codex"))
   usage.record_stream_mode(true)
-  usage.record_success_stream_usage_with_provider(
-    gateway.proxy,
-    Some(TokenUsage::empty()),
-    42,
-    skip_empty_usage=true,
-  )
+  usage.context.progress.outcome = Completed
+  usage.settle_model(gateway.proxy, None, 42)
   assert_eq(gateway.usage.stats.successful_responses, 1)
   assert_eq(gateway.usage.stats.response_bytes, 42)
-  assert_eq(gateway.usage.stats.request_logs.length(), 0)
+  assert_eq(gateway.usage.stats.request_logs.length(), 1)
+  assert_true(
+    gateway.usage.stats.request_logs[0].route
+    is Some({ "usageReported": false, .. }),
+  )
   assert_true(usage.context.completed)
 }
 
@@ -5782,7 +5780,7 @@ async test "gateway nonretryable upstream errors release half open permit" {
 }
 
 ///|
-async test "gateway streaming success records provider health before request completion" {
+async test "gateway streaming success records provider health only at request completion" {
   let gateway = Gateway::new(port=0)
   gateway.proxy.provider_router.update_all_configs({
     failure_threshold: 1,
@@ -5798,26 +5796,29 @@ async test "gateway streaming success records provider health before request com
   guard selected is Some(provider) else { fail("expected provider") }
   assert_true(provider.provider_id == "codex-oauth")
 
-  usage.record_provider_result(gateway.proxy, true)
+  usage.context.progress.observe(
+    { "choices": [{ "delta": { "role": "assistant" } }] },
+    usage.context.started_at_ms,
+  )
   guard gateway.proxy.provider_router.get_circuit_breaker_stats(
       "codex-oauth", "codex",
     )
     is Some(stats_after_first_chunk) else {
     fail("expected circuit stats")
   }
-  assert_true(stats_after_first_chunk.total_requests == 1)
+  assert_true(stats_after_first_chunk.total_requests == 0)
   assert_true(stats_after_first_chunk.failed_requests == 0)
   assert_true(gateway.usage.stats.successful_responses == 0)
   assert_false(usage.context.request_id.is_empty())
   assert_false(usage.context.completed)
 
-  usage.record_success_stream_usage_with_provider(
-    gateway.proxy,
-    None,
-    24,
-    record_provider=false,
-    first_token_ms=Some(7),
+  usage.context.progress.observe(
+    { "choices": [{ "delta": { "content": "ok" }, "finish_reason": "stop" }] },
+    usage.context.started_at_ms,
   )
+  usage.context.progress.first_output_ms = Some(7)
+  usage.settle_model(gateway.proxy, None, 24)
+  usage.settle_model(gateway.proxy, None, 24)
   assert_true(gateway.usage.stats.successful_responses == 1)
   assert_true(gateway.usage.stats.response_bytes == 24)
   assert_true(gateway.usage.stats.request_logs.length() == 1)

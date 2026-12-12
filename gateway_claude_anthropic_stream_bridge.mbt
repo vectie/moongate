@@ -5,39 +5,40 @@ async fn ProxyService::forward_openai_chat_sse_as_anthropic(
   reader : &@io.Reader,
   events : Array[Json],
   w : @httpx.ResponseWriter,
-) -> Int32? {
-  let mut first_token_ms : Int32? = None
+) -> Unit {
+  let progress = usage.context.progress
   let state = OpenAIChatAnthropicStreamState::new()
-  let mut finished = false
-  while reader.read_until("\n") is Some(line) {
-    guard line is [.. "data: ", .. rest] else { continue }
+  while (reader.read_until("\n") catch {
+          _ => {
+            progress.outcome = UpstreamFailure
+            None
+          }
+        })
+        is Some(line) {
+    guard line is [.. "data:", .. rest] else { continue }
     let data = rest.trim().to_owned()
     if data == "[DONE]" {
-      finished = true
-      for event in state.finish() {
-        w.write("event: \{event.event_type}\n")
-        w.write("data: \{event.data}\n\n")
-        w.flush()
-      }
       break
     }
     let parsed = @json.parse(data) catch { _ => continue }
     events.push(parsed)
-    first_token_ms = usage.first_stream_event_ms(first_token_ms)
+    progress.observe(parsed, usage.context.started_at_ms)
+    if progress.failed() {
+      break
+    }
     for event in state.push_chunk(parsed) {
       w.write("event: \{event.event_type}\n")
       w.write("data: \{event.data}\n\n")
       w.flush()
     }
   }
-  if !finished {
+  if progress.outcome is (Completed | ToolCall) {
     for event in state.finish() {
       w.write("event: \{event.event_type}\n")
       w.write("data: \{event.data}\n\n")
       w.flush()
     }
   }
-  first_token_ms
 }
 
 ///|
@@ -55,22 +56,30 @@ async fn ProxyService::forward_anthropic_sse_passthrough(
   reader : &@io.Reader,
   events : Array[Json],
   w : @httpx.ResponseWriter,
-) -> Int32? {
-  let mut first_token_ms : Int32? = None
-  while reader.read_until("\n") is Some(line) {
-    if line is [.. "data: ", .. rest] {
+) -> Unit {
+  let progress = usage.context.progress
+  while (reader.read_until("\n") catch {
+          _ => {
+            progress.outcome = UpstreamFailure
+            None
+          }
+        })
+        is Some(line) {
+    if line is [.. "data:", .. rest] {
       let data = rest.trim().to_owned()
       let parsed = @json.parse(data) catch { _ => Json::null() }
       if parsed != Json::null() {
         events.push(parsed)
-        first_token_ms = usage.first_stream_event_ms(first_token_ms)
+        progress.observe(parsed, usage.context.started_at_ms)
+        if progress.failed() {
+          break
+        }
       }
     }
     w.write(line)
     w.write("\n")
     w.flush()
   }
-  first_token_ms
 }
 
 ///|
@@ -83,44 +92,46 @@ async fn ProxyService::forward_gemini_native_sse_as_anthropic(
   provider_id : String,
   session_id : String?,
   w : @httpx.ResponseWriter,
-) -> Int32? {
-  let mut first_token_ms : Int32? = None
+) -> Unit {
+  let progress = usage.context.progress
   let state = GeminiNativeAnthropicStreamState::new()
-  let mut finished = false
-  while reader.read_until("\n") is Some(line) {
-    guard line is [.. "data: ", .. rest] else { continue }
+  while (reader.read_until("\n") catch {
+          _ => {
+            progress.outcome = UpstreamFailure
+            None
+          }
+        })
+        is Some(line) {
+    guard line is [.. "data:", .. rest] else { continue }
     let data = rest.trim().to_owned()
     if data == "[DONE]" {
-      finished = true
-      for event in state.finish() {
-        w.write("event: \{event.event_type}\n")
-        w.write("data: \{event.data}\n\n")
-        w.flush()
-      }
       break
     }
     let parsed = @json.parse(data) catch { _ => continue }
     events.push(parsed)
-    first_token_ms = usage.first_stream_event_ms(first_token_ms)
+    progress.observe(parsed, usage.context.started_at_ms)
+    if progress.failed() {
+      break
+    }
     for event in state.push_chunk(parsed) {
       w.write("event: \{event.event_type}\n")
       w.write("data: \{event.data}\n\n")
       w.flush()
     }
   }
-  if !finished {
+  if progress.outcome is (Completed | ToolCall) {
     for event in state.finish() {
       w.write("event: \{event.event_type}\n")
       w.write("data: \{event.data}\n\n")
       w.flush()
     }
   }
+  guard progress.outcome is (Completed | ToolCall) else { return }
   match (session_id, state.shadow_turn()) {
     (Some(session_id), Some(turn)) =>
       gemini_shadow.record_assistant_turn(provider_id, session_id, turn)
     _ => ()
   }
-  first_token_ms
 }
 
 ///|

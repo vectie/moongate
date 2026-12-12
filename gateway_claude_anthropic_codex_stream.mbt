@@ -124,6 +124,7 @@ priv struct StreamEvent {
 
 ///|
 priv struct CodexStreamReader {
+  context : UsageRequestContext
   reader : &@io.Reader
   events : Array[Json]
   pending_events : Array[StreamEvent]
@@ -135,10 +136,13 @@ priv struct CodexStreamReader {
 fn CodexStreamReader::new(
   reader : &@io.Reader,
   model : String,
+  context : UsageRequestContext,
+  events : Array[Json],
 ) -> CodexStreamReader {
   {
     reader,
-    events: [],
+    context,
+    events,
     pending_events: [],
     responses_state: ResponsesStreamState::new(model),
     partial_block: "",
@@ -151,7 +155,13 @@ async fn CodexStreamReader::read(self : CodexStreamReader) -> StreamEvent? {
     if !self.pending_events.is_empty() {
       return Some(self.pending_events.remove(0))
     }
-    match self.reader.read_until("\n") {
+    match
+      (self.reader.read_until("\n") catch {
+        _ => {
+          self.context.progress.outcome = UpstreamFailure
+          None
+        }
+      }) {
       Some(line) => {
         self.partial_block += line
         if !line.trim().is_empty() {
@@ -171,6 +181,10 @@ async fn CodexStreamReader::read(self : CodexStreamReader) -> StreamEvent? {
     }
     if json is Some(parsed) {
       self.events.push(parsed)
+      self.context.progress.observe(parsed, self.context.started_at_ms)
+      if self.context.progress.failed() {
+        return None
+      }
     }
     for event in events {
       self.pending_events.push(event)
@@ -263,18 +277,6 @@ fn codex_stream_events_from_sse_block(
     event_name
   }
   (false, Some(parsed), state.push_event(actual_event_name, obj))
-}
-
-///|
-fn push_sse_json_event(events : Array[Json], data : String) -> Bool {
-  let json_result : Result[Json, Error] = moon_result(() => @json.parse(data))
-  match json_result {
-    Ok(json) => {
-      events.push(json)
-      true
-    }
-    Err(_) => false
-  }
 }
 
 ///|

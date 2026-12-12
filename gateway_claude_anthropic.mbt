@@ -381,19 +381,19 @@ async fn ProxyService::forward_non_streaming_claude_compatible_request(
             return
           }
         }
-        let token_usage = token_usage_or_response_model(
-          token_usage_from_claude_compatible_response(parsed, api_format),
+        guard usage.accept_model_body(
+          self,
           parsed,
-          ["model", "modelVersion"],
-        )
+          api_format,
+          final_response_body.length(),
+          token_usage_from_claude_compatible_response(parsed, api_format),
+          w,
+        ) else {
+          return
+        }
         if api_format == "openai_responses" {
           ignore(session_store.codex_chat_history.record_response(parsed))
         }
-        usage.record_success_usage_with_provider(
-          self,
-          token_usage,
-          final_response_body.length(),
-        )
         if api_format == "gemini_native" {
           self.gemini_shadow.record_gemini_response(
             provider.provider_id,
@@ -1501,17 +1501,17 @@ async fn ProxyService::handle_non_streaming_request(
   })
   match response_json_result {
     Ok(json) => {
-      ignore(session_store.codex_chat_history.record_response(json))
-      let token_usage = token_usage_or_response_model(
-        token_usage_from_codex_response_auto(json),
-        json,
-        ["model"],
-      )
-      usage.record_success_usage_with_provider(
+      guard usage.accept_model_body(
         self,
-        token_usage,
+        json,
+        "openai_responses",
         response_body.length(),
-      )
+        token_usage_from_codex_response_auto(json),
+        w,
+      ) else {
+        return
+      }
+      ignore(session_store.codex_chat_history.record_response(json))
       let anthropic_response = convert_codex_to_anthropic(json, request.model)
       w.header().set("Content-Type", "application/json")
       w.write_header(@status.Ok)
@@ -1871,73 +1871,68 @@ async fn ProxyService::forward_successful_claude_compatible_stream(
   w.header().set("Cache-Control", "no-cache")
   w.header().set("Connection", "keep-alive")
   w.write_header(@status.Ok)
-  usage.record_provider_result(self, true)
-  let stream_events : Array[Json] = []
-  if api_format == "openai_chat" {
-    let first_token_ms = self.forward_openai_chat_sse_as_anthropic(
-      usage, client, stream_events, w,
-    )
-    usage.record_success_stream_usage_with_provider(
-      self,
-      token_usage_from_openai_stream_events(stream_events),
-      0,
-      record_provider=false,
-      first_token_ms~,
-      skip_empty_usage=true,
-    )
-  } else if api_format == "gemini_native" {
-    let first_token_ms = self.forward_gemini_native_sse_as_anthropic(
-      usage,
-      self.gemini_shadow,
-      client,
-      stream_events,
-      provider_id,
-      session_id,
-      w,
-    )
-    usage.record_success_stream_usage_with_provider(
-      self,
-      token_usage_from_gemini_stream_chunks(stream_events),
-      0,
-      record_provider=false,
-      first_token_ms~,
-      skip_empty_usage=true,
-    )
-  } else if api_format == "openai_responses" {
-    let reader = CodexStreamReader::new(client, request_model)
-    let mut first_token_ms : Int32? = None
-    while reader.read() is Some(event) {
-      first_token_ms = usage.first_stream_event_ms(first_token_ms)
-      w.write("event: \{event.event_type}\n")
-      w.write("data: \{event.data}\n\n")
-      w.flush()
+  let events : Array[Json] = []
+  let progress = usage.context.progress
+  errdefer {
+    if !progress.failed() {
+      progress.outcome = Cancelled
     }
-    ignore(session_store.codex_chat_history.record_stream_events(reader.events))
-    usage.record_success_stream_usage_with_provider(
-      self,
-      token_usage_from_codex_stream_events_auto(reader.events),
-      0,
-      record_provider=false,
-      first_token_ms~,
-      skip_empty_usage=true,
-    )
-  } else {
-    let first_token_ms = self.forward_anthropic_sse_passthrough(
-      usage, client, stream_events, w,
-    )
-    usage.record_success_stream_usage_with_provider(
-      self,
-      token_usage_from_claude_stream_events(stream_events),
-      0,
-      record_provider=false,
-      first_token_ms~,
-      skip_empty_usage=true,
-    )
+    @async.protect_from_cancel(() => {
+      usage.settle_model(self, anthropic_stream_usage(api_format, events), 0)
+    })
   }
-  if api_format == "openai_responses" {
-    w.write("event: message_stop\ndata: {}\n\n")
+  match api_format {
+    "openai_chat" =>
+      self.forward_openai_chat_sse_as_anthropic(usage, client, events, w)
+    "gemini_native" =>
+      self.forward_gemini_native_sse_as_anthropic(
+        usage,
+        self.gemini_shadow,
+        client,
+        events,
+        provider_id,
+        session_id,
+        w,
+      )
+    "openai_responses" => {
+      let reader = CodexStreamReader::new(
+        client,
+        request_model,
+        usage.context,
+        events,
+      )
+      while reader.read() is Some(event) {
+        w.write("event: \{event.event_type}\n")
+        w.write("data: \{event.data}\n\n")
+        w.flush()
+      }
+      if progress.outcome is (Completed | ToolCall) {
+        ignore(session_store.codex_chat_history.record_stream_events(events))
+        w.write("event: message_stop\ndata: {}\n\n")
+      }
+    }
+    _ => self.forward_anthropic_sse_passthrough(usage, client, events, w)
+  }
+  if !(progress.outcome is (Completed | ToolCall)) {
+    w.write(
+      "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"\{progress.outcome.id()}\"}}\n\n",
+    )
   }
   w.flush()
+  usage.settle_model(self, anthropic_stream_usage(api_format, events), 0)
+}
+
+///|
+fn anthropic_stream_usage(
+  api_format : String,
+  events : Array[Json],
+) -> TokenUsage? {
+  match api_format {
+    "openai_chat" => token_usage_from_openai_stream_events(events)
+    "gemini_native" => token_usage_from_gemini_stream_chunks(events)
+    "openai_responses" => token_usage_from_codex_stream_events_auto(events)
+    _ => token_usage_from_claude_stream_events(events)
+  }
 }
 
 ///|
@@ -2025,27 +2020,14 @@ async fn ProxyService::handle_streaming_request(
     w.flush()
     return
   }
-  w.header().set("Content-Type", "text/event-stream")
-  w.header().set("Cache-Control", "no-cache")
-  w.header().set("Connection", "keep-alive")
-  w.write_header(@status.Ok)
-  let reader = CodexStreamReader::new(client, request.model)
-  usage.record_provider_result(self, true)
-  let mut first_token_ms : Int32? = None
-  while reader.read() is Some(event) {
-    first_token_ms = usage.first_stream_event_ms(first_token_ms)
-    w.write("event: \{event.event_type}\n")
-    w.write("data: \{event.data}\n\n")
-    w.flush()
-  }
-  ignore(session_store.codex_chat_history.record_stream_events(reader.events))
-  usage.record_success_stream_usage_with_provider(
-    self,
-    token_usage_from_codex_stream_events_auto(reader.events),
-    0,
-    record_provider=false,
-    first_token_ms~,
+  self.forward_successful_claude_compatible_stream(
+    usage,
+    session_store,
+    client,
+    request.model,
+    "openai_responses",
+    "codex-oauth",
+    session_id,
+    w,
   )
-  w.write("event: message_stop\ndata: {}\n\n")
-  w.flush()
 }

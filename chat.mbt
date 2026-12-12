@@ -818,6 +818,10 @@ fn openai_chat_completion_to_codex_response_with_context(
   fallback_model : String,
   tool_context : CodexChatToolContext,
 ) -> Json {
+  if body is { "error": Object(_), .. } ||
+    body is { "choices": Array([{ "finish_reason": "error", .. }, ..]), .. } {
+    return { "status": "failed", "error": { "type": "upstream_error" } }
+  }
   let response_id = openai_chat_completion_id(body).unwrap_or(
     generate_chat_completion_id(),
   )
@@ -1292,12 +1296,11 @@ fn openai_chat_role_chunk(id : String, model : String, created : Int32) -> Json 
 
 ///|
 fn codex_stream_event_to_openai_chat_chunk(
-  data : String,
+  parsed : Json,
   id : String,
   model : String,
   created : Int32,
 ) -> Json? {
-  let parsed = @json.parse(data) catch { _ => return None }
   guard parsed is Object(obj) else { return None }
   match obj.get("type") {
     Some(String("response.output_text.delta")) => {
@@ -1396,18 +1399,6 @@ fn ChatToCodexResponsesStreamState::new_with_context(
     finish_reason: None,
     tool_context,
   }
-}
-
-///|
-fn openai_chat_stream_data_to_codex_response_events(
-  data : String,
-  state : ChatToCodexResponsesStreamState,
-) -> (Bool, Json?, Array[Json]) {
-  if data.trim() == "[DONE]" {
-    return (true, None, state.finish())
-  }
-  let parsed = @json.parse(data) catch { _ => return (false, None, []) }
-  (false, Some(parsed), state.push_chunk(parsed))
 }
 
 ///|

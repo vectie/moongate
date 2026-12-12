@@ -1,4 +1,16 @@
 ///|
+fn openai_chat_stream_data_to_codex_response_events(
+  data : String,
+  state : ChatToCodexResponsesStreamState,
+) -> (Bool, Json?, Array[Json]) {
+  if data.trim() == "[DONE]" {
+    return (true, None, state.finish())
+  }
+  let parsed = @json.parse(data) catch { _ => return (false, None, []) }
+  (false, Some(parsed), state.push_chunk(parsed))
+}
+
+///|
 fn chat_parse_json_for_test(body : String) -> Json {
   @json.parse(body) catch {
     _ => Json::null()
@@ -840,4 +852,25 @@ test "chat completion stream restores tool search call with request context" {
     }
   }
   assert_true(saw_arguments_done)
+}
+
+///|
+test "configured OpenClaw Codex reasoning preserves response options" {
+  let request : Json = {
+    "model": "gpt-6.2-sol",
+    "reasoning": { "effort": "none", "summary": "auto" },
+  }
+  let configured : Json = {
+    "model": "gpt-6.2-sol",
+    "reasoning": { "effort": "high", "summary": "auto" },
+  }
+  assert_eq(
+    apply_openclaw_codex_reasoning("openclaw", request, Some("high")),
+    configured,
+  )
+  assert_eq(
+    apply_openclaw_codex_reasoning("codex", request, Some("high")),
+    request,
+  )
+  assert_eq(apply_openclaw_codex_reasoning("openclaw", request, None), request)
 }

@@ -120,8 +120,10 @@ fn request_log_terminal_outcome(
     .map(fn(value) { value.to_lower().contains("cancel") })
     .unwrap_or(false) {
     Cancelled
-  } else if log.status_code >= 200 && log.status_code < 300 {
+  } else if request_log_is_success(log) {
     Success
+  } else if log.status_code >= 200 && log.status_code < 300 {
+    UpstreamError
   } else if log.status_code >= 400 && log.status_code < 500 {
     ProtocolClientError
   } else if log.status_code >= 500 {

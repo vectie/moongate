@@ -1516,8 +1516,7 @@ fn TrafficStats::should_skip_session_insert(
       usage.cache_creation_tokens ||
       allow_missing_cache_creation
     if request_log_data_source(log) == "proxy" &&
-      log.status_code >= 200 &&
-      log.status_code < 300 &&
+      request_log_is_success(log) &&
       log.app_type == app_type &&
       session_models_match(log.model, model) &&
       log.input_tokens == usage.input_tokens &&

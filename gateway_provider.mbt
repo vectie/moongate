@@ -2831,21 +2831,3 @@ fn provider_media_heuristic_enabled(provider : ProviderRouteTarget?) -> Bool {
   guard provider.settings_config is Some(Object(settings)) else { return true }
   json_bool_from_map(settings, "requestMediaHeuristic").unwrap_or(true)
 }
-
-///|
-async fn write_chat_provider_codex_stream_data(
-  w : @httpx.ResponseWriter,
-  data : String,
-  state : ChatToCodexResponsesStreamState,
-  stream_events : Array[Json],
-) -> (Bool, Int32) {
-  let (done, _, events) = openai_chat_stream_data_to_codex_response_events(
-    data, state,
-  )
-  let mut bytes = 0
-  for event in events {
-    stream_events.push(event)
-    bytes += write_codex_response_sse_event(w, event)
-  }
-  (done, bytes)
-}

@@ -385,6 +385,7 @@ fn request_log_from_store_json(json : Json) -> RequestLog? {
   guard store_json_string(obj, "model") is Some(model) else { return None }
   Some(
     RequestLog::new(
+      route=obj.get("route"),
       request_id~,
       provider_id~,
       provider_name=store_json_optional_string(obj, "provider_name"),
