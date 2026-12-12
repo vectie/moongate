@@ -687,6 +687,7 @@ fn moongate_rabbita_request_log_panel() -> @html.Html {
         @html.span("Match provider"),
         @html.select(id="request-match", [
           @html.option(value="related", "Related requests"),
+          @html.option(value="id", "Exact provider ID"),
           @html.option(value="actual", "Sent to"),
         ]),
       ]),

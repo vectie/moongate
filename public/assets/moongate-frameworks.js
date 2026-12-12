@@ -6,6 +6,7 @@ let providerTemplateLoadGeneration = 0;
 let pendingProviderDeleteKey = "";
 let selectedProviderKey = "";
 let providerFormRevision = 0;
+let savedEditorRevision = -1;
 let providerTestGeneration = 0;
 const providerTestResults = new Map();
 let providerCatalogGeneration = 0;
@@ -46,6 +47,7 @@ function savedProviderTestResult(provider, appType, providerId) {
 function providerFormChanged(event) {
   if (["provider-template", "provider-template-file", "provider-app", "provider-models-select"].includes(event?.target?.id)) return;
   providerFormRevision += 1;
+  resetProviderDeleteConfirmation();
   if (["provider-base-url", "provider-api-format", "provider-type", "provider-api-key", "provider-clear-api-key"].includes(event?.target?.id)) {
     resetProviderModelCatalog();
     renderModelSuggestions(visibleProviderTemplates.filter(row => row.provider.baseUrl === $("provider-base-url").value).flatMap(row => row.models));
@@ -130,7 +132,8 @@ function renderProviderRows(data, error = "") {
         : "Test failed"
       : "Not tested";
     const testPassed = latestTest?.success === true && latestTest?.networkRequestPerformed === true;
-    const statusClassName = latestTest ? `state ${testPassed ? "good" : "bad"}` : stateClass(statusLabel);
+    const statusClassName = row.enabled === false ? "state warn" :
+      latestTest ? `state ${testPassed ? "good" : "bad"}` : stateClass(statusLabel);
     const model = firstString(
       row,
       ["model", "modelId", "activeModel", "routeModel"],
@@ -159,7 +162,8 @@ function renderProviderRows(data, error = "") {
       <td><strong>${content(provider)}</strong><small>${content(model)}</small>${error ? `<small>${escapeHtml(error)}</small>` : ""}</td>
       <td>${escapeHtml(providerTemplateFrameworkLabel(app))}</td>
       <td><div class="provider-state-stack">${credentialStateHtml}<span class="${statusClassName}">${escapeHtml(statusLabel)}</span></div></td>
-      <td>${actionIcon("edit", "Edit", `data-provider-edit="${escapeHtml(providerId)}" data-provider-app="${escapeHtml(app)}"`)}</td>
+      <td><div class="inline-actions provider-actions">${actionIcon("edit", "Edit", `data-provider-edit="${escapeHtml(providerId)}" data-provider-app="${escapeHtml(app)}"`)}
+        ${actionIcon("requests", "Related requests", "data-provider-requests")}</div></td>
     `;
     target.appendChild(tr);
   }
@@ -207,7 +211,7 @@ function resetProviderDeleteConfirmation() {
   pendingProviderDeleteKey = "";
   const button = $("provider-delete");
   if (!button) return;
-  button.textContent = "Delete Provider";
+  button.textContent = uiLabel("Delete Provider");
   button.classList.remove("delete-confirm");
 }
 
@@ -532,6 +536,7 @@ function loadCachedProviderTemplates() {
 
 function editProvider(appType, providerId) {
   providerFormRevision += 1;
+  savedEditorRevision = providerFormRevision;
   resetProviderModelCatalog();
   const provider = providerById(appType, providerId);
   if (!provider) {
@@ -687,7 +692,12 @@ async function runProviderAction(action) {
   providerActionBusy = true;
   for (const id of ["provider-save", "provider-test", "provider-delete"]) $(id).disabled = true;
   try { await action(); }
-  catch (error) { setProviderStatus(error.message || String(error)); }
+  catch (error) {
+    resetProviderDeleteConfirmation();
+    setProviderStatus(error.message === "provider_id_in_use"
+      ? "Keep the provider ID while it is selected or queued. You can change its name."
+      : error.message || String(error));
+  }
   finally {
     providerActionBusy = false;
     $("provider-save").disabled = false;
@@ -695,6 +705,15 @@ async function runProviderAction(action) {
     const provider = providerById($("provider-original-app").value, $("provider-original-id").value);
     $("provider-delete").disabled = !provider || provider.builtIn === true;
   }
+}
+
+function showProviderInUse(appType, name) {
+  resetProviderDeleteConfirmation();
+  const target = $("provider-form-status");
+  const apps = appType === "openclaw" ? "MoonDesk + MoonClaw" : providerTemplateFrameworkLabel(appType);
+  target.hidden = false;
+  target.innerHTML = `${content(apps)} · ${content(name)}. ${escapeHtml(uiLabel("Switch providers or disconnect before deleting."))}
+    <button type="button" class="button-secondary" data-review-binding="${escapeHtml(appType)}">${escapeHtml(uiLabel("Review app connections"))}</button>`;
 }
 
 async function deleteProviderFromForm() {
@@ -710,22 +729,42 @@ async function deleteProviderFromForm() {
     return;
   }
   const deleteKey = `${appType}:${providerId}`;
+  const revision = providerFormRevision;
   if (pendingProviderDeleteKey !== deleteKey) {
+    const preview = await getJson(endpoint(endpoints.providerDelete, {appType, previewRemoval:providerId}));
+    if (revision !== providerFormRevision) return;
+    if (!preview || typeof preview.inUse !== "boolean") throw new Error(uiLabel("Refresh providers before deleting."));
+    if (preview.inUse) return showProviderInUse(appType, preview.name);
     pendingProviderDeleteKey = deleteKey;
-    $("provider-delete").textContent = "Confirm Delete";
+    $("provider-delete").textContent = uiLabel("Confirm Delete");
     $("provider-delete").classList.add("delete-confirm");
-    setProviderStatus(`Click Confirm Delete to permanently remove ${providerId}.`);
+    const target = $("provider-form-status");
+    target.hidden = false;
+    target.innerHTML = escapeHtml(uiLabel("Permanently delete:")) + " " + content(preview.name);
+    if (preview.queued) {
+      const remaining = preview.remaining.map(p => content(p.name) + " (" +
+        escapeHtml(billingLabel(p.billing)) + (p.enabled ? "" : " · " + escapeHtml(uiLabel("Paused"))) + ")");
+      target.innerHTML += "<br>" + escapeHtml(uiLabel("Backup order after deletion:")) + " " +
+        (remaining.join(" → ") || escapeHtml(uiLabel("No backups left")));
+    }
     return;
   }
-  await deleteJson(endpoints.providerDelete, { appType, id: providerId });
+  try { await deleteJson(endpoints.providerDelete, { appType, id: providerId }); }
+  catch (error) {
+    if (revision !== providerFormRevision) return;
+    if (error.message === "provider_in_use") return showProviderInUse(appType, provider?.name || providerId);
+    throw error;
+  }
   providerTestResults.delete(providerRouteKey(appType, providerId));
-  clearProviderForm(appType);
   invalidateSharedReads();
   await loadFrameworks();
+  if (revision !== providerFormRevision) return;
+  clearProviderForm(appType);
   setProviderStatus(`Deleted ${providerId}`);
 }
 
 async function testProviderFromForm() {
+  resetProviderDeleteConfirmation();
   const payload = providerPayloadFromForm();
   const appType = payload.appType;
   const providerId = payload.id;
@@ -885,7 +924,18 @@ async function loadFrameworks() {
   const generation = ++frameworkLoadGeneration;
   const rows = await Promise.all(providerRequestApps().map(loadFrameworkRow));
   if (generation !== frameworkLoadGeneration) return { rows: [], warningCount: 0, stale: true };
+  const app = $("provider-original-app").value;
+  const id = $("provider-original-id").value;
+  const before = providerById(app, id);
   frameworkRows = rows;
+  const after = providerById(app, id);
+  // Resume in Apps can change availability while an unsaved draft is open.
+  // Reconcile just that field, never re-fill credentials, names or notes.
+  const available = $("provider-enabled");
+  if (before && after && available.checked === (before.enabled !== false)) {
+    available.checked = after.enabled !== false;
+    if (savedEditorRevision === providerFormRevision) $("provider-connect-app").disabled = !available.checked;
+  }
   const allProviders = rows.flatMap((row) => row.providers || []);
   const errors = rows.filter((row) => row.error);
   renderProviderRows(allProviders, allProviders.length === 0 && errors.length > 0 ? errors[0].error : "");

@@ -229,6 +229,10 @@ function renderGoalCompass(state) {
       "navigate",
       "providers",
     );
+  } else if (connection.row.binding.selectionRequired) {
+    setPrimaryGoalAction("Choose a default provider", "Choose a provider for the shared Moon workspace.", "navigate", "bindings");
+  } else if (!connection.state.enabled && appDone) {
+    setPrimaryGoalAction("Resume provider", "The selected provider is paused.", "resume", connection.row.app.id);
   } else if (!connection.state.enabled) {
     setPrimaryGoalAction("Review Provider", "The selected provider is paused.", "provider", connection.provider.id);
   } else if (!routingDone) {
@@ -559,6 +563,9 @@ $("primary-next-action")?.addEventListener("click", () => {
     postJson(endpoints.proxyStart).then(refresh).catch(showError);
   } else if (action === "request") {
     inspectRouteRequest(button.dataset.goalTarget).catch(showError);
+  } else if (action === "resume") {
+    button.disabled = true;
+    resumeProvider(button.dataset.goalTarget).catch(showError).finally(() => { button.disabled = false; });
   } else if (action === "navigate") {
     navigateToPage(button?.dataset.goalTarget || "overview");
   } else if (action === "provider") {
@@ -593,6 +600,7 @@ $("binding-rows")?.addEventListener("click", (event) => {
   if (action === "stage") { try { stageBindingChange(appType); } catch (error) { showError(error); } }
   else if (action === "bind") runBindingAction(appType, bindApp);
   else if (action === "unbind") runBindingAction(appType, unbindApp);
+  else if (action === "resume") runBindingAction(appType, resumeProvider);
   else if (action === "verify") runBindingAction(appType, verifyBinding);
   else if (action === "manual") navigateToPage("connect");
   else if (action === "test-provider") {
@@ -724,6 +732,10 @@ $("request-log")?.addEventListener("click", (event) => {
 $("provider-rows")?.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-provider-edit]");
   const row = event.target.closest("tr[data-provider-row]");
+  if (row && event.target.closest("[data-provider-requests]")) {
+    openProviderRequests(row.dataset.providerApp, row.dataset.providerId);
+    return;
+  }
   if (button?.dataset.providerEdit) {
     editProvider(button.dataset.providerApp, button.dataset.providerEdit);
     return;
@@ -950,6 +962,14 @@ $("provider-form")?.addEventListener("submit", (event) => {
 
 $("provider-delete")?.addEventListener("click", () => {
   runProviderAction(deleteProviderFromForm);
+});
+
+$("provider-form-status")?.addEventListener("click", event => {
+  const button = event.target.closest("[data-review-binding]");
+  if (!button) return;
+  preferredBindingProvider = {scope:button.dataset.reviewBinding, focus:true};
+  setProviderStatus("");
+  navigateToPage("bindings");
 });
 
 $("provider-test")?.addEventListener("click", () => {

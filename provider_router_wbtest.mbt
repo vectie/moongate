@@ -124,7 +124,7 @@ test "provider router current selection rejects a disabled provider" {
   router.set_current_provider("claude", "a")
   let selected = router.select_providers("claude", now_ms=1000)
   assert_false(selected.is_ok())
-  assert_true(selected.error is Some(NoProvidersConfigured))
+  assert_true(selected.error is Some(ProviderPaused))
 }
 
 ///|
@@ -833,7 +833,7 @@ test "provider router exposes moongate provider map and current id" {
 }
 
 ///|
-test "provider router delete active provider selects deterministic fallback" {
+test "deleting a standalone default never promotes a sorted neighbor" {
   let router = ProviderRouter::new()
   router.upsert_provider(
     ProviderRouteTarget::new(
@@ -852,7 +852,7 @@ test "provider router delete active provider selects deterministic fallback" {
   router.set_current_provider("claude", "a")
   router.set_failover_queue("claude", ["a", "b"])
   assert_true(router.delete_provider("claude", "a"))
-  assert_eq(router.current_provider_id("claude"), Some("b"))
+  assert_eq(router.current_provider_id("claude"), None)
   json_inspect(router.failover_queue_json("claude"), content=[
     { "providerId": "b", "providerName": "Provider B", "sortIndex": null },
   ])
@@ -927,7 +927,7 @@ test "provider router remove live config preserves stored additive provider" {
   router.set_current_provider("opencode", "a")
   router.set_failover_queue("opencode", ["a"])
   assert_true(router.remove_provider_from_live_config("opencode", "a"))
-  assert_eq(router.current_provider_id("opencode"), Some("b"))
+  assert_eq(router.current_provider_id("opencode"), None)
   guard router.providers_moon_json("opencode") is Object(providers) else {
     fail("expected providers object")
   }
@@ -1038,7 +1038,7 @@ test "provider router mirrors moongate live settings and sort updates" {
 }
 
 ///|
-test "provider router syncs current live providers with moongate sort order" {
+test "sync skips missing selections regardless of sort order" {
   let router = ProviderRouter::new()
   router.upsert_provider(
     ProviderRouteTarget::new(
@@ -1062,9 +1062,8 @@ test "provider router syncs current live providers with moongate sort order" {
     ]),
   )
   let targets = router.sync_current_provider_targets()
-  assert_eq(targets.length(), 1)
-  assert_eq(targets[0].provider_id, "b")
-  assert_eq(router.current_provider_id("codex"), Some("b"))
+  assert_eq(targets.length(), 0)
+  assert_eq(router.current_provider_id("codex"), None)
   router.set_current_provider("codex", "a")
   let preserved = router.sync_current_provider_targets()
   assert_eq(preserved.length(), 1)
@@ -1154,4 +1153,34 @@ test "provider router syncs universal providers into app providers" {
   assert_true(router.delete_universal_provider("u1"))
   json_inspect(router.universal_providers_json(), content={})
   json_inspect(router.live_provider_ids_json("codex"), content=[])
+}
+
+///|
+test "universal sync respects a paused selection and guards removal until disconnected" {
+  let service = ProxyService::new("127.0.0.1", 0)
+  let router = service.provider_router
+  assert_true(
+    router.upsert_universal_provider({ "id": "u1", "apps": { "codex": true } }),
+  )
+  assert_true(router.sync_universal_provider("u1"))
+  let id = universal_app_provider_id("codex", "u1")
+  router.set_current_provider("codex", id)
+  router.upsert_provider({
+    ..router.current_target("codex").unwrap(),
+    enabled: false,
+  })
+  service.proxy_takeover_enabled["codex"] = true
+  assert_true(service.universal_removal_in_use("u1", None))
+  assert_true(
+    service.universal_removal_in_use("u1", Some({ "apps": { "codex": false } })),
+  )
+  assert_false(
+    service.universal_removal_in_use("u1", router.universal_providers.get("u1")),
+  )
+  assert_true(router.sync_universal_provider("u1"))
+  assert_false(router.current_target("codex").unwrap().enabled)
+  service.proxy_takeover_enabled["codex"] = false
+  assert_false(service.universal_removal_in_use("u1", None))
+  assert_true(router.delete_universal_provider("u1"))
+  assert_eq(router.current_provider_id("codex"), None)
 }

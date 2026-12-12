@@ -1,5 +1,21 @@
 # MoonGate project handoff
 
+## Provider maintenance must not select a different account — 2026-12-12
+
+[Baseline, phased changes and acceptance](PROVIDER_LIFECYCLE_2026-12-12.md).
+Keep the saved provider ID when pausing: the billing/access check needs that
+ID even when the provider cannot receive a request. Never infer a choice from
+sort order, queue membership or a matching model. A managed default must be
+switched or disconnected before removal; check again at mutation time.
+For an Apps or Overview resume, refresh the availability field without losing
+an open provider draft. A retry after upstream I/O must skip stale candidates.
+
+Use `route_intent_wbtest.mbt` to distinguish two upstreams serving the same
+model. The interactive fixture below shares one upstream: HTTP 200, a matching
+model, or a Connected label alone cannot prove which account received it.
+Check exact scope + ID across renames and examine the per-request attempts.
+The fixture runs with isolated configuration, not a packaged app or paid plan.
+
 ## Reversible automatic backup — 2026-12-12
 
 [Reproduction, fixes and two-window acceptance](ROUTE_LIFECYCLE_2026-12-12.md).

@@ -18,6 +18,8 @@ function connectionState(row, provider, runtime = readinessState) {
   else if (!binding.installed && row.app.detectionSupported !== false) label = "Not installed";
   else if (binding.bindingMode === "manual") label = "Manual setup";
   else if (!saved) label = "Add a provider";
+  else if (binding.selectionRequired) label = "Choose a default provider";
+  else if (selected && binding.bindingState === "stale") { label = "Needs repair"; tone = "bad"; }
   else if (!enabled) label = "Provider paused";
   else if (binding.bindingState === "stale" || (binding.bound && !wired)) { label = "Needs repair"; tone = "bad"; }
   else if (!wired) label = "Not connected";

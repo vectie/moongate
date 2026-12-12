@@ -177,9 +177,11 @@ function readRequestQuery() {
   const range = $("request-range")?.value || "604800";
   if (!["86400", "604800", "2592000", "all"].includes(range)) throw new Error("Choose a time range.");
   const endDate = Math.floor(Date.now() / 1000);
+  const mode = $("request-match")?.value;
+  const providerField = mode === "id" ? "relatedProviderId" : mode === "actual" ? "providerName" : "relatedProvider";
   return {
     appType: $("request-app")?.value || "",
-    [$("request-match")?.value === "actual" ? "providerName" : "relatedProvider"]: ($("request-provider")?.value || "").trim(),
+    [providerField]: ($("request-provider")?.value || "").trim(),
     model: ($("request-model")?.value || "").trim(),
     statusCode,
     ...(range === "all" ? {} : { startDate: endDate - Number(range) }),
@@ -201,8 +203,8 @@ function localRequestTime(seconds) {
 
 function requestQueryDescription(query) {
   if (!query) return "No applied query";
-  const match = query.relatedProvider != null ? uiLabel("Related requests") : uiLabel("Sent to");
-  return `App: ${query.appType || "all"}; ${match}: ${query.relatedProvider || query.providerName || "any"}; model contains: ${query.model || "any"}; status: ${query.statusCode || "any"}; UTC interval: ${query.startDate == null ? "earliest retained" : requestTime(query.startDate)} through ${requestTime(query.endDate)}`;
+  const match = query.relatedProviderId != null ? uiLabel("Exact provider ID") : query.relatedProvider != null ? uiLabel("Related requests") : uiLabel("Sent to");
+  return `App: ${query.appType || "all"}; ${match}: ${query.relatedProviderId || query.relatedProvider || query.providerName || "any"}; model contains: ${query.model || "any"}; status: ${query.statusCode || "any"}; UTC interval: ${query.startDate == null ? "earliest retained" : requestTime(query.startDate)} through ${requestTime(query.endDate)}`;
 }
 
 function requestValue(value) {
@@ -221,6 +223,8 @@ const localRouteErrors = new Map([
   ["moongate_no_provider_capacity", "No available capacity"],
   ["moongate_fallback_restricted", "Billing or access change not allowed"],
   ["moongate_no_providers_configured", "No eligible provider"],
+  ["moongate_provider_paused", "Provider paused"],
+  ["moongate_provider_selection_required", "Choose a default provider"],
 ]);
 
 function unsentRoute(row) {
@@ -247,7 +251,10 @@ function requestScenario(row) {
 }
 
 function requestAdvice(row) {
-  if ((row.route?.selectionError || row.selectionError) === "moongate_fallback_restricted") return "Review the backup queue in Apps or turn off backup to use the selected provider.";
+  const refusal = row.route?.selectionError || row.selectionError;
+  if (refusal === "moongate_provider_paused") return "Resume the provider or choose another in Apps.";
+  if (refusal === "moongate_provider_selection_required") return "Choose a default provider in Apps.";
+  if (refusal === "moongate_fallback_restricted") return "Review the backup queue in Apps or turn off backup to use the selected provider.";
   if ((row.route?.selectionError || row.selectionError || row.reason || "").endsWith("provider_quota_exhausted")) return "Check the saved estimate limits and available backups.";
   if (row.statusCode === 429) return "Check quota and rate limits before retrying.";
   if ([401, 403].includes(row.statusCode)) return "Check the provider credentials and model access.";
@@ -483,6 +490,16 @@ function ensureRequestExplorer() {
   if (!requestQuery) return loadRequestExplorer();
   return Promise.resolve({ warningCount: requestPageSnapshot || requestListLoading ? 0 : 1,
     recentRequestCount: requestPageSnapshot?.rows.length || 0 });
+}
+
+function openProviderRequests(scope, id) {
+  $("request-app").value = scope;
+  $("request-match").value = "id";
+  $("request-provider").value = id;
+  $("request-range").value = "all";
+  $("request-model").value = $("request-status").value = "";
+  applyRequestFilters().catch(showError);
+  navigateToPage("requests");
 }
 
 async function applyRequestFilters(reset = false) {

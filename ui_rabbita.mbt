@@ -2,8 +2,14 @@
 fn moongate_rabbita_shell_view(
   api_base~ : String = "http://127.0.0.1:15721",
 ) -> @html.Html {
+  fn asset(file : String) {
+    "/assets/\{file}?v=21"
+  }
+  fn script(name : String) {
+    @html.script(src=asset(name + ".js"), moongate_rabbita_empty())
+  }
   @html.fragment([
-    @html.link(rel="stylesheet", href="/assets/moongate.css?v=20"),
+    @html.link(rel="stylesheet", href=asset("moongate.css")),
     @html.div(
       class="shell",
       attrs=@html.Attrs::build()
@@ -50,36 +56,18 @@ fn moongate_rabbita_shell_view(
       attrs=@html.Attrs::build().aria_live("polite"),
       [@html.span(class="dot good", ""), @html.span(id="toast-text", "Copied")],
     ),
-    @html.script(src="/assets/moonsuite-i18n.js?v=20", moongate_rabbita_empty()),
-    @html.script(src="/assets/moongate-core.js?v=20", moongate_rabbita_empty()),
-    @html.script(
-      src="/assets/moongate-frameworks.js?v=20",
-      moongate_rabbita_empty(),
-    ),
-    @html.script(src="/assets/moongate-usage.js?v=20", moongate_rabbita_empty()),
-    @html.script(
-      src="/assets/moongate-connections.js?v=20",
-      moongate_rabbita_empty(),
-    ),
-    @html.script(src="/assets/moongate-setup.js?v=20", moongate_rabbita_empty()),
-    @html.script(src="/assets/moongate-suite.js?v=20", moongate_rabbita_empty()),
-    @html.script(
-      src="/assets/moongate-resilience.js?v=20",
-      moongate_rabbita_empty(),
-    ),
-    @html.script(
-      src="/assets/moongate-operations.js?v=20",
-      moongate_rabbita_empty(),
-    ),
-    @html.script(
-      src="/assets/moongate-cohorts.js?v=20",
-      moongate_rabbita_empty(),
-    ),
-    @html.script(
-      src="/assets/moongate-transcript.js?v=20",
-      moongate_rabbita_empty(),
-    ),
-    @html.script(src="/assets/moongate.js?v=20", moongate_rabbita_empty()),
+    script("moonsuite-i18n"),
+    script("moongate-core"),
+    script("moongate-frameworks"),
+    script("moongate-usage"),
+    script("moongate-connections"),
+    script("moongate-setup"),
+    script("moongate-suite"),
+    script("moongate-resilience"),
+    script("moongate-operations"),
+    script("moongate-cohorts"),
+    script("moongate-transcript"),
+    script("moongate"),
   ])
 }
 

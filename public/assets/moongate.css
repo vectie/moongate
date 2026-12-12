@@ -73,6 +73,23 @@
 .detail-grid summary { cursor: pointer; font-size: var(--text-control); color: var(--text-2); }
 #binding-rows select { width: 100%; min-width: 9rem; }
 @media (max-width: 760px) {
+  #provider-health table, #provider-rows { display: block; width: 100%; }
+  #provider-health thead { display: none; }
+  #provider-rows tr[data-provider-row] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px 10px;
+    align-items: center;
+    padding: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  #provider-rows td { padding: 0; border: 0; overflow-wrap: anywhere; }
+  #provider-rows td:nth-child(2) { grid-area: 2 / 1; color: var(--text-2); }
+  #provider-rows td:nth-child(3), #provider-rows td:nth-child(4) { grid-row: 1 / 3; }
+  #provider-rows td:first-child { grid-area: 1 / 1; }
+  #provider-rows .icon-button { min-height: 44px; }
+  #provider-rows tr[aria-selected="true"] { background: var(--accent-soft); }
+  #provider-rows tr[aria-selected="true"] td { background: transparent; }
   table:has(#binding-rows), #binding-rows { display: block; min-width: 0; width: 100%; }
   table:has(#binding-rows) thead { display: none; }
   #binding-rows tr { display: grid; gap: 8px; padding: 14px; border-bottom: 1px solid var(--line); }
@@ -1192,9 +1209,11 @@ input[type="checkbox"] {
 }
 
 #provider-form-status {
-  margin-left: auto;
-  color: var(--text-3);
-  font-size: 10.5px;
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  text-align: right;
+  color: var(--text-2);
+  font-size: 12px;
 }
 
 #suite-status-path {
@@ -2347,6 +2366,8 @@ td select,
 .form-actions { justify-content: flex-end; }
 .icon-button { width: var(--control-height); height: var(--control-height); padding: 6px; flex: 0 0 auto; }
 .icon-button img { width: 16px; height: 16px; filter: invert(85%); }
+.provider-actions { flex-wrap: nowrap; gap: 4px; }
+.provider-actions [data-provider-requests] img { filter: none; }
 [hidden] { display: none !important; }
 @media (min-width: 761px) and (pointer: fine) {
   button, .button-secondary, input:not([type=checkbox]):not([type=radio]), select { min-height: var(--control-height); }

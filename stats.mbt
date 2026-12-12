@@ -1007,6 +1007,7 @@ priv struct RequestLogFilters {
   app_type : String?
   provider_name : String?
   related_provider : String?
+  related_provider_id : String?
   model : String?
   status_code : Int32?
   start_date : Int32?
@@ -1018,6 +1019,7 @@ fn RequestLogFilters::new(
   app_type~ : String? = None,
   provider_name~ : String? = None,
   related_provider~ : String? = None,
+  related_provider_id~ : String? = None,
   model~ : String? = None,
   status_code~ : Int32? = None,
   start_date~ : Int32? = None,
@@ -1027,6 +1029,7 @@ fn RequestLogFilters::new(
     app_type,
     provider_name,
     related_provider,
+    related_provider_id,
     model,
     status_code,
     start_date,
@@ -1811,6 +1814,10 @@ fn request_log_matches_filters(
     !log.relates_to_provider(filter) {
     return false
   }
+  if filters.related_provider_id is Some(id) &&
+    !log.relates_to_provider(id, exact_id=true) {
+    return false
+  }
   match filters.provider_name {
     Some(filter) =>
       if !request_log_provider_name_matches_moon_filter(log, filter) {
@@ -1858,21 +1865,38 @@ fn RequestLog::matches_model(self : RequestLog, needle : String) -> Bool {
 }
 
 ///|
-fn RequestLog::relates_to_provider(self : RequestLog, needle : String) -> Bool {
-  fn matches(value : Json, key : String) {
-    json_string_field(value, key) is Some(name) &&
-    request_log_text_contains(name, needle)
+fn RequestLog::relates_to_provider(
+  self : RequestLog,
+  needle : String,
+  exact_id~ : Bool = false,
+) -> Bool {
+  fn matches_id(id : String) {
+    if exact_id {
+      id == needle
+    } else {
+      request_log_text_contains(id, needle)
+    }
   }
-  if request_log_text_contains(request_log_provider_name(self), needle) ||
-    request_log_text_contains(self.provider_id, needle) {
+  fn matches(value : Json, id_key : String, name_key : String) {
+    (json_string_field(value, id_key) is Some(id) && matches_id(id)) ||
+    (
+      !exact_id &&
+      json_string_field(value, name_key) is Some(name) &&
+      request_log_text_contains(name, needle)
+    )
+  }
+  if matches_id(self.provider_id) ||
+    (
+      !exact_id &&
+      request_log_text_contains(request_log_provider_name(self), needle)
+    ) {
     return true
   }
   guard self.route is Some(route) else { return false }
-  matches(route, "selectedProvider") ||
-  matches(route, "selectedName") ||
+  matches(route, "selectedProvider", "selectedName") ||
   (
     route is { "attempts": Array(items), .. } &&
-    items.any(a => matches(a, "providerId") || matches(a, "providerName"))
+    items.any(a => matches(a, "providerId", "providerName"))
   )
 }
 

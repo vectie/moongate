@@ -131,6 +131,44 @@ test("provider inventory does not depend on current app selection", async () => 
   assert.equal(h.run('providerById("claude", "saved").name'), "Saved");
 });
 
+test("resume refreshes the saved checkbox without discarding edits or enabling Connect on a draft", async () => {
+  const h = harness();
+  h.run(asset("moongate-frameworks.js"));
+  h.context.mergeReadinessState = () => {};
+  h.context.saved = { id: "a", name: "Solar", appType: "claude", enabled: false };
+  h.run("sharedGetJson = async () => ({ok:true, data:{a:{...saved}}})");
+  await h.run("loadFrameworks()");
+  h.run('editProvider("claude","a")');
+  assert.equal(h.get("provider-enabled").checked, false);
+  h.get("provider-name").value = "My draft";
+  h.run("providerFormChanged()");
+  h.context.saved.enabled = true;
+  await h.run("loadFrameworks()");
+  assert.equal(h.get("provider-enabled").checked, true);
+  assert.equal(h.get("provider-name").value, "My draft");
+  assert.equal(h.get("provider-connect-app").disabled, true);
+  h.get("provider-enabled").checked = false;
+  await h.run("loadFrameworks()");
+  assert.equal(h.get("provider-enabled").checked, false, "keep an unsaved pause");
+});
+
+test("delete previews remaining order, then handles a new binding before confirmation", async () => {
+  const h = providerHarness();
+  h.run(asset("moongate-usage.js"));
+  h.run(`
+    getJson = async () => ({inUse:false, name:"<Saved A>", queued:true, remaining:[
+      {name:"<Solar>", billing:"plan", enabled:false}, {name:"Lunar", billing:"metered", enabled:true}
+    ]});
+    deleteJson = async () => { throw new Error("provider_in_use"); };
+  `);
+  await h.run("deleteProviderFromForm()");
+  assert.match(h.get("provider-form-status").innerHTML, /&lt;Saved A&gt;.*Backup order.*&lt;Solar&gt;.*Subscription or plan · Paused.*Lunar.*Pay per use/);
+  await h.run("deleteProviderFromForm()");
+  assert.match(h.get("provider-form-status").innerHTML, /Switch providers or disconnect.*\s+<button.*data-review-binding="claude"/);
+  assert.equal(h.get("provider-delete").textContent, "Delete Provider");
+  assert.equal(h.get("provider-original-id").value, "alpha");
+});
+
 test("scope selectors deduplicate Moon apps and retain their priority", () => {
   const h = harness();
   h.run(`frameworkApps.splice(0, frameworkApps.length,
@@ -507,7 +545,7 @@ test("saving a credential change clears earlier saved-provider proof", async () 
 test("deleting a provider clears its old proof before an ID can be reused", async () => {
   const h = providerHarness();
   await h.testProvider();
-  h.run("deleteJson = async () => null; refresh = async () => {};");
+  h.run("getJson = async () => ({inUse:false, name:'Saved A'}); deleteJson = async () => null; refresh = async () => {};");
   await h.run("deleteProviderFromForm()");
   assert.equal(h.run("providerTestResults.size"), 1, "confirmation does not delete proof");
   await h.run("deleteProviderFromForm()");

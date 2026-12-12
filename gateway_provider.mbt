@@ -89,7 +89,11 @@ fn ProxyService::activate_provider(
   app_type : String,
   session_key~ : String? = None,
 ) -> ProviderRouteTarget? {
-  let selected = self.provider_router.select_providers(app_type, session_key~)
+  let selected = if self.selection_required(app_type) {
+    ProviderSelection::err(ProviderSelectionRequired)
+  } else {
+    self.provider_router.select_providers(app_type, session_key~)
+  }
   usage.selection = selected
   usage.note_selection(self.provider_router, app_type)
   guard selected.is_ok() else { return None }
@@ -125,6 +129,16 @@ fn ProxyService::activate_first_available_provider_excluding(
     }
     if attempted_provider_ids.contains(provider.provider_id) {
       continue
+    }
+    // A retry resumes after upstream I/O. Don't use a candidate that was
+    // paused, removed or replaced while the previous attempt was in flight.
+    if !attempted_provider_ids.is_empty() {
+      guard self.provider_router.provider_by_id(app_type, provider.provider_id)
+        is Some(current) &&
+        current.enabled &&
+        current.revision == provider.revision else {
+        continue
+      }
     }
     let previous = match attempted_provider_ids.last() {
       Some(id) => Some(id)
@@ -210,6 +224,8 @@ fn ProxyService::activate_next_provider_after_upstream_status(
 fn provider_selection_error_status(error : ProviderSelectionError) -> Int32 {
   match error {
     NoProvidersConfigured
+    | ProviderPaused
+    | ProviderSelectionRequired
     | AllProvidersCircuitOpen
     | NoProviderCapacity
     | FallbackRestricted
@@ -230,6 +246,10 @@ fn provider_selection_error_message(
   match error {
     NoProvidersConfigured =>
       "MoonGate local proxy has no configured provider for \{app_type}"
+    ProviderPaused =>
+      "The selected provider is paused. Resume it or choose another provider in Apps."
+    ProviderSelectionRequired =>
+      "Choose a default provider in Apps before sending requests."
     AllProvidersCircuitOpen =>
       "MoonGate local proxy has no available \{app_type} provider because all provider circuits are open"
     NoProviderCapacity =>
@@ -327,7 +347,7 @@ async fn ProxyService::handle_models_for_app(
   app_type : String,
   fallback_model : String,
 ) -> Unit {
-  let provider = self.provider_router.catalog_provider(app_type)
+  let provider = self.catalog_provider(app_type)
   let catalog = match provider {
     Some(p) if p.provider_type is Some("acp_text" | "acp") =>
       acp_text_provider_model_catalog(p)
@@ -360,7 +380,7 @@ async fn ProxyService::handle_claude_desktop_models(
   guard auth.validate_claude_desktop_gateway_auth(self, usage, r, w) else {
     return
   }
-  let provider = self.provider_router.catalog_provider("claude-desktop")
+  let provider = self.catalog_provider("claude-desktop")
   w.header().set("Content-Type", "application/json")
   w.write_header(@status.Ok)
   w.write(claude_desktop_model_list_json(provider~).stringify())
@@ -938,6 +958,10 @@ async fn ProxyService::handle_get_providers(
     write_usage_bad_request(w, "missing_app")
     return
   }
+  if usage_string_from_request(r.path, body, "previewRemoval") is Some(id) {
+    write_usage_json(w, self.provider_removal_preview(app_type, id))
+    return
+  }
   write_usage_json(w, self.provider_router.providers_moon_json(app_type))
 }
 
@@ -1003,7 +1027,7 @@ fn ProxyService::add_provider_target(
     ..target,
     revision: Some(generate_request_log_id()),
   })
-  if !provider_app_is_additive(app_type) {
+  if !self.takeover_for_app(app_type) && !provider_app_is_additive(app_type) {
     if target.enabled &&
       self.provider_router.current_provider_id(app_type) is None {
       self.provider_router.set_current_provider(app_type, provider_id)
@@ -1020,6 +1044,21 @@ async fn ProxyService::handle_update_provider(
   let body = proxy_json_body(r)
   guard provider_app_from_request(r.path, body) is Some(app_type) else {
     write_usage_bad_request(w, "missing_app")
+    return
+  }
+  // The Apps action resumes only the current saved record. Never replay the
+  // editor's stale fields (or a blank credential) from another window.
+  if body is Some({ "resumeProviderId": String(id), .. }) {
+    let router = self.provider_router
+    guard self.provider_in_use(app_type, id) &&
+      router.current_target(app_type) is Some(saved) else {
+      write_usage_bad_request(w, "provider_selection_changed")
+      return
+    }
+    router.upsert_provider({ ..saved, enabled: true, })
+    if self.persist_provider_store_or_error(w) {
+      write_usage_json(w, Json::boolean(true))
+    }
     return
   }
   guard provider_target_from_request(r.path, body, app_type) is Some(target) else {
@@ -1047,12 +1086,8 @@ fn ProxyService::update_provider_target(
 ) -> Result[Unit, String] {
   let provider_id = target.provider_id
   let original_provider_id = original_id.unwrap_or(provider_id)
-  let was_current = self.provider_router.current_provider_id(app_type) ==
-    Some(original_provider_id)
-  let existing_provider = self.provider_router.provider_by_id(
-    app_type, original_provider_id,
-  )
-  guard existing_provider is Some(_) else {
+  let router = self.provider_router
+  guard router.provider_by_id(app_type, original_provider_id) is Some(existing) else {
     return Err(
       "Original provider '\{original_provider_id}' does not exist in app '\{app_type}'",
     )
@@ -1061,46 +1096,32 @@ fn ProxyService::update_provider_target(
     if !provider_app_is_additive(app_type) {
       return Err("Only additive-mode providers support changing provider key")
     }
-    if self.provider_router.provider_by_id(app_type, original_provider_id)
-      is None {
-      return Err(
-        "Original provider '\{original_provider_id}' does not exist in app '\{app_type}'",
-      )
-    }
-    if self.provider_router.provider_by_id(app_type, provider_id) is Some(_) {
+    if router.provider_by_id(app_type, provider_id) is Some(_) {
       return Err(
         "Provider '\{provider_id}' already exists in app '\{app_type}'",
       )
     }
-    ignore(self.provider_router.delete_provider(app_type, original_provider_id))
-  }
-  let updated_target = match existing_provider {
-    Some(existing) => {
-      let next = provider_preserve_hidden_update_fields(target, existing)
-      {
-        ..next,
-        revision: if next.same_route(existing) {
-          existing.revision
-        } else {
-          Some(generate_request_log_id())
-        },
-      }
+    // Changing a label is harmless. A key is referenced by bindings and queues.
+    if router.current_provider_id(app_type) == Some(original_provider_id) ||
+      router.failover_queues
+      .get(app_type)
+      .unwrap_or([])
+      .contains(original_provider_id) {
+      return Err("provider_id_in_use")
     }
-    None => { ..target, revision: Some(generate_request_log_id()), }
+    guard router.delete_provider(app_type, original_provider_id) else {
+      return Err("provider_not_found")
+    }
   }
-  self.provider_router.upsert_provider(updated_target)
-  if was_current {
-    if updated_target.enabled {
-      self.provider_router.set_current_provider(app_type, provider_id)
+  let next = provider_preserve_hidden_update_fields(target, existing)
+  router.upsert_provider({
+    ..next,
+    revision: if next.same_route(existing) {
+      existing.revision
     } else {
-      ignore(
-        self.provider_router.clear_current_provider(
-          app_type,
-          provider_id=original_provider_id,
-        ),
-      )
-    }
-  }
+      Some(generate_request_log_id())
+    },
+  })
   Ok(())
 }
 
@@ -1213,6 +1234,10 @@ async fn ProxyService::handle_delete_provider(
     write_usage_bad_request(w, "missing_provider_id")
     return
   }
+  if self.provider_in_use(app_type, provider_id) {
+    write_usage_bad_request(w, "provider_in_use")
+    return
+  }
   if !self.provider_router.delete_provider(app_type, provider_id) {
     write_usage_bad_request(w, "provider_not_found")
     return
@@ -1235,6 +1260,11 @@ async fn ProxyService::handle_clear_current_provider(
     return
   }
   let provider_id = provider_id_from_request(r.path, body)
+  if self.takeover_for_app(app_type) &&
+    self.provider_router.current_target(app_type) is Some(_) {
+    write_usage_bad_request(w, "provider_in_use")
+    return
+  }
   if !self.provider_router.clear_current_provider(app_type, provider_id?) {
     write_usage_bad_request(w, "provider_not_current")
     return
@@ -1258,6 +1288,10 @@ async fn ProxyService::handle_remove_provider_from_live_config(
   }
   guard provider_id_from_request(r.path, body) is Some(provider_id) else {
     write_usage_bad_request(w, "missing_provider_id")
+    return
+  }
+  if self.provider_in_use(app_type, provider_id) {
+    write_usage_bad_request(w, "provider_in_use")
     return
   }
   if !self.provider_router.remove_provider_from_live_config(
@@ -1619,6 +1653,10 @@ async fn ProxyService::handle_delete_universal_provider(
     write_usage_bad_request(w, "missing_provider_id")
     return
   }
+  if self.universal_removal_in_use(id, None) {
+    write_usage_bad_request(w, "provider_in_use")
+    return
+  }
   let changed = self.provider_router.delete_universal_provider(id)
   if !self.persist_provider_store_or_error(w) {
     return
@@ -1635,6 +1673,13 @@ async fn ProxyService::handle_sync_universal_provider(
   let body = proxy_json_body(r)
   guard provider_id_from_request(r.path, body) is Some(id) else {
     write_usage_bad_request(w, "missing_provider_id")
+    return
+  }
+  if self.universal_removal_in_use(
+      id,
+      self.provider_router.universal_providers.get(id),
+    ) {
+    write_usage_bad_request(w, "provider_in_use")
     return
   }
   let changed = self.provider_router.sync_universal_provider(id)

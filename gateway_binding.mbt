@@ -27,9 +27,8 @@ fn ProxyService::moon_suite_default_model(
   if !self.proxy_takeover_enabled.get("openclaw").unwrap_or(false) {
     return fallback
   }
-  let id = self.provider_router.current_provider_id("openclaw").unwrap_or("")
-  match self.provider_router.provider_by_id("openclaw", id) {
-    Some(provider) if provider.enabled => provider.binding_model(fallback)
+  match self.provider_router.current_target("openclaw") {
+    Some(provider) => provider.binding_model(fallback)
     _ => fallback
   }
 }
@@ -522,11 +521,7 @@ async fn ProxyService::app_binding_status_json(
   let mode = moon_binding_mode(app_type)
   let provider_app_type = moon_binding_provider_app_type(app_type)
   let current_id = self.provider_router.current_provider_id(provider_app_type)
-  let current_provider = match current_id {
-    Some(provider_id) =>
-      self.provider_router.provider_by_id(provider_app_type, provider_id)
-    None => None
-  }
+  let current_provider = self.provider_router.current_target(provider_app_type)
   let mut service_ready : Bool? = None
   let mut workspace_ready : Bool? = None
   let mut managed = false
@@ -556,7 +551,8 @@ async fn ProxyService::app_binding_status_json(
         service_ready = Some(moon_binding_moondesk_service_configured(root))
       }
       let matches = moon_binding_model_matches(entry, model)
-      if !matches &&
+      if current_provider is Some(_) &&
+        !matches &&
         entry
         is Some({ "models": Array([{ "id": String(actual), .. }, ..]), .. }) {
         model_drift = { "configured": actual, "expected": model }
@@ -592,9 +588,7 @@ async fn ProxyService::app_binding_status_json(
     }
     _ => ()
   }
-  let takeover = self.proxy_takeover_enabled
-    .get(provider_app_type)
-    .unwrap_or(false)
+  let takeover = self.takeover_for_app(provider_app_type)
   if bound && (!takeover || current_provider is None) {
     bound = false
     stale = true
@@ -632,6 +626,7 @@ async fn ProxyService::app_binding_status_json(
       None => Json::null()
     },
     "takeoverEnabled": Json(takeover),
+    "selectionRequired": Json(managed && takeover && current_provider is None),
     "bindingState": Json::string(state),
     "modelDrift": model_drift,
     "managedBindingFound": Json::boolean(managed),

@@ -128,8 +128,9 @@ async function previewBinding(select, row) {
     if (!select.isConnected || select.value !== providerId) return;
     next = result.ok ? result.data : null;
   }
-  cell.innerHTML = routePreview(next, row.app.providerAppType || appType, false, unchanged) || escapeHtml(uiLabel("Refresh to check routing"));
-  lock(unchanged || !next || bindingBusy.has(appType));
+  cell.innerHTML = unchanged && next?.error === "moongate_provider_paused" && !next.queue && !next.policy
+    ? "" : routePreview(next, row.app.providerAppType || appType, false, unchanged) || escapeHtml(uiLabel("Refresh to check routing"));
+  lock(unchanged || !next || select.selectedOptions[0]?.disabled || bindingBusy.has(appType));
 }
 
 function bindingProviderCell(row) {
@@ -152,13 +153,16 @@ function bindingActions(row) {
     return `<button type="button" class="button-secondary" data-binding-action="manual" data-app="${app}">Manual Steps</button>`;
   }
   if (!binding.installed) return "";
-  if (!binding.managedBindingFound && !row.providers.some(p => p.builtIn !== true)) {
-    return `<button type="button" data-binding-action="add-provider" data-app="${app}">Add Provider First</button>`;
-  }
+  const needsProvider = !row.providers.some(p => p.builtIn !== true);
+  const add = `<button type="button" data-binding-action="add-provider" data-app="${app}">Add Provider First</button>`;
+  if (!binding.managedBindingFound && needsProvider) return add;
   if (binding.bound === true || binding.bindingState === "stale") {
+    const paused = binding.bound && row.providers.some(p => p.id === binding.currentProviderId && p.enabled === false);
+    const apply = binding.bound || binding.selectionRequired ? "Apply Provider" : "Repair Connection";
     return `<div class="inline-actions">
-      <button type="button" data-binding-action="bind" data-app="${app}" disabled>${escapeHtml(uiLabel(binding.bound ? "Apply Provider" : "Repair Connection"))}</button>
-      <button type="button" class="button-secondary" data-binding-action="test-provider" data-app="${app}">Review Provider</button>
+      ${needsProvider ? add : `<button type="button" data-binding-action="bind" data-app="${app}" disabled>${escapeHtml(uiLabel(apply))}</button>`}
+      ${paused ? `<button type="button" class="button-secondary" data-binding-action="resume" data-app="${app}">${escapeHtml(uiLabel("Resume provider"))}</button>` :
+        binding.selectionRequired || needsProvider ? "" : `<button type="button" class="button-secondary" data-binding-action="test-provider" data-app="${app}">Review Provider</button>`}
       <details class="local-menu"><summary>${escapeHtml(uiLabel("More"))}</summary>
         <button type="button" class="button-secondary" data-binding-action="stage" data-app="${app}">Stage change</button>
         <button type="button" class="button-secondary" data-binding-action="verify" data-app="${app}">Verify</button>
@@ -169,9 +173,8 @@ function bindingActions(row) {
   if (!row.providers.some(provider => provider.builtIn !== true && provider.enabled !== false)) {
     return `<button type="button" class="button-secondary" data-binding-action="test-provider" data-app="${app}">Review Provider</button>`;
   }
-  const label = binding.bindingState === "stale" ? "Repair Connection" : "Connect App";
   return `<div class="inline-actions">
-      <button type="button" data-binding-action="bind" data-app="${app}">${label}</button>
+      <button type="button" data-binding-action="bind" data-app="${app}">${escapeHtml(uiLabel("Connect App"))}</button>
     <details class="local-menu"><summary>${escapeHtml(uiLabel("More"))}</summary>
       <button type="button" class="button-secondary" data-binding-action="stage" data-app="${app}">Stage change</button>
       <button type="button" class="button-secondary" data-binding-action="verify" data-app="${app}">Verify</button>
@@ -423,8 +426,11 @@ function renderBindingRows(rows) {
     const row = bindingRows.find(row => row.app.id === select.dataset.bindingProvider);
     const previous = preferredBindingProvider?.scope === (row?.app.providerAppType || row?.app.id)
       ? preferredBindingProvider.id : selections.get(select.dataset.bindingProvider);
-    if (previous && Array.from(select.options).some(option => option.value === previous)) select.value = previous;
+    if (previous && Array.from(select.options).some(option => option.value === previous && !option.disabled)) select.value = previous;
     if (row) previewBinding(select, row).catch(showError);
+    if (preferredBindingProvider?.focus && preferredBindingProvider.scope === (row?.app.providerAppType || row?.app.id)) {
+      select.focus();
+    }
   }
   preferredBindingProvider = null;
   for (const app of bindingBusy) document.querySelectorAll(`[data-binding-row="${app}"] button`).forEach(button => { button.disabled = true; });
@@ -560,6 +566,21 @@ async function changeBinding(appType, disconnect) {
 
 async function bindApp(appType) { await changeBinding(appType, false); }
 async function unbindApp(appType) { await changeBinding(appType, true); }
+
+async function resumeProvider(appType) {
+  const row = bindingRows.find(r => r.app.id === appType);
+  const id = row?.binding.currentProviderId;
+  if (!id) throw new Error(uiLabel("Choose a default provider"));
+  try {
+    await postJson(endpoints.providerUpdate, {appType: row.app.providerAppType || appType, resumeProviderId: id});
+  } catch (error) {
+    if (error.message === "provider_selection_changed") throw new Error(uiLabel("The default changed. Check the app connection."));
+    throw error;
+  } finally {
+    invalidateSharedReads();
+    await refresh();
+  }
+}
 
 async function verifyBinding(appType) {
   await loadSetupStatus();

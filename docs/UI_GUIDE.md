@@ -117,6 +117,14 @@ them. Expansion is retained during refresh.
 
 Use Providers to add, edit, test, delete, or pause an upstream provider account. It never claims to connect an app.
 
+**Pause**: open Edit, turn off **Available to MoonGate routing** and save. The app keeps its selected provider. An already allowed backup can still handle new requests. If none qualifies, the request stops locally. Pausing never authorizes a different billing source.
+
+**Resume provider** in Apps or Overview restores availability for the selected account. It does not rewrite app files or resend a failed message. Send a new message to verify delivery. If you switched accounts in the meantime, making the old one available again does not switch you back. **Choose a default provider** means the managed connection has no saved choice; select one in Apps. Use **Repair Connection** for a configuration mismatch.
+
+**Delete Provider**: if this is a connected app's default, open **Review app connections**. Switch to another provider and apply it, or disconnect the app first. MoonDesk and MoonClaw share this decision. Return to Providers and delete again. For a queued account, review the remaining order, paused entries and billing types before confirming. This is the saved order, not a guarantee that every backup is eligible. Deletion never picks a replacement.
+
+Change **Name** to rename an account. Its internal ID is the link to app selections, queues and request history. Keep it unchanged while selected or queued.
+
 The table shows credentials, availability, and the saved configuration's last test. **Test Provider** requires completed model output, beyond an HTTP 200. It reports HTTP status, model, latency and time. Changing the endpoint, protocol, model or credentials invalidates that test. Renaming, notes, and pausing do not. Results stay in this window until reload, without a forced expiry or background paid retest. After external credential changes, test again. An empty test state never means the app is disconnected.
 
 After saving an OpenAI-compatible or Anthropic API-key provider, use **Refresh models** to fetch its model IDs with the key already held by MoonGate. Choose an ID to fill **Default Model**, then use **Save Provider** to retain it. Save changed connection settings before discovery. OAuth-managed and Gemini Native providers retain manual model entry. Empty, unsupported, and unavailable catalogs leave the model unchanged and can be retried. Catalog discovery does not test inference, certify availability, change the active provider, or bind an app. **Test Provider** and **App Bindings** remain separate actions.
@@ -145,6 +153,8 @@ MoonDesk, MoonClaw, MoonBook and MoonTown share the OpenClaw provider scope. Cod
 Templates fill non-secret configuration fields. API keys stay separate and are stored locally. When editing a provider, MoonGate shows that a credential is stored but never returns the secret value to the UI.
 
 ### Requests
+
+The **Related requests** icon beside a provider's Edit button opens this page with its app scope and **Exact provider ID** selected, across all retained dates. This includes requests from before a rename; each keeps the name it had at the time. A reused ID in the same scope also matches its older records.
 
 Search by provider with **Related requests** to include the selected provider,
 previous attempts and the final destination, once per request. **Sent to**

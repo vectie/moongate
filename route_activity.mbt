@@ -81,19 +81,23 @@ fn route_scenario(
 }
 
 ///|
-fn ProviderRouter::catalog_provider(
-  self : ProviderRouter,
+fn ProxyService::catalog_provider(
+  self : ProxyService,
   app : String,
 ) -> ProviderRouteTarget? {
-  let id = self.current_provider_id(app)
-  let configured = id.bind(id => self.provider_by_id(app, id))
-  if self.active_routing_policies.contains(app) ||
-    !self.auto_failover_enabled_for_app(app) {
+  if self.selection_required(app) {
+    return None
+  }
+  let router = self.provider_router
+  let id = router.current_provider_id(app)
+  let configured = router.current_target(app).filter(p => p.enabled)
+  if router.active_routing_policies.contains(app) ||
+    !router.auto_failover_enabled_for_app(app) {
     return configured
   }
-  let baseline = self.baseline(app, id, @async.now().to_int())
+  let baseline = router.baseline(app, id, @async.now().to_int())
   for p in baseline.providers {
-    if id is Some(prior) && !self.allows_fallback(app, prior, p) {
+    if id is Some(prior) && !router.allows_fallback(app, prior, p) {
       continue
     }
     return Some(p)

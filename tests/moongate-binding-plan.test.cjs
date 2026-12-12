@@ -56,6 +56,28 @@ test('manual checks and saved credentials are separate from active wiring',()=>{
  row.binding.takeoverEnabled=false;
  assert.equal(h.run("connectionState(rows[0],configuredConnectionProvider(rows[0])).label"),"Needs repair");
 });
+test('paused, missing choice and stale files lead to different app actions',()=>{
+ const h=harness();
+ h.run(fs.readFileSync(path.join(process.env.MOONGATE_TEST_ROOT || path.resolve(__dirname,'..'),'public/assets/moongate-connections.js'),'utf8'));
+ h.run("const readinessState={healthOk:true,proxyRunning:true};const savedProviderTestResult=()=>null");
+ const row=h.rows[0], actions=()=>h.run("bindingActions(rows[0])");
+ const state=()=>h.run("connectionState(rows[0],configuredConnectionProvider(rows[0]))");
+ Object.assign(row.binding,{managedBindingFound:true,currentProviderId:'new'});
+ row.providers[0].enabled=false;
+ assert.equal(state().wired,true);
+ assert.equal(state().ready,false);
+ assert.equal(state().label,'Provider paused');
+ assert.match(actions(),/Resume provider/);
+ Object.assign(row.binding,{bound:false,bindingState:'stale'});
+ assert.equal(state().label,'Needs repair');
+ assert.match(actions(),/Repair Connection/);
+ Object.assign(row.binding,{currentProviderId:'',selectionRequired:true});
+ assert.equal(state().label,'Choose a default provider');
+ assert.doesNotMatch(actions(),/Repair Connection|Resume provider/);
+ row.providers=[];
+ assert.match(actions(),/Add Provider First/);
+ assert.match(actions(),/Disconnect/);
+});
 test('workspace plans merge equivalent requests and reject a conflict before writing',async()=>{
  const h=harness();
  for (const row of h.rows) {

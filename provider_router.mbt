@@ -659,6 +659,8 @@ fn provider_route_model_mapping_json(value : ModelMapping?) -> Json {
 #derive(Eq)
 priv enum ProviderSelectionError {
   NoProvidersConfigured
+  ProviderPaused
+  ProviderSelectionRequired
   AllProvidersCircuitOpen
   NoProviderCapacity
   FallbackRestricted
@@ -669,6 +671,8 @@ priv enum ProviderSelectionError {
 fn ProviderSelectionError::to_string(self : ProviderSelectionError) -> String {
   match self {
     NoProvidersConfigured => "no_providers_configured"
+    ProviderPaused => "provider_paused"
+    ProviderSelectionRequired => "provider_selection_required"
     AllProvidersCircuitOpen => "all_providers_circuit_open"
     NoProviderCapacity => "no_provider_capacity"
     FallbackRestricted => "fallback_restricted"
@@ -1096,10 +1100,7 @@ fn ProviderRouter::read_live_provider_settings(
   self : ProviderRouter,
   app_type : String,
 ) -> Json {
-  guard self.current_provider_id(app_type) is Some(provider_id) else {
-    return Json::object({})
-  }
-  guard self.provider_by_id(app_type, provider_id) is Some(provider) else {
+  guard self.current_target(app_type) is Some(provider) else {
     return Json::object({})
   }
   provider.settings_config.unwrap_or(Json::object({}))
@@ -1109,46 +1110,30 @@ fn ProviderRouter::read_live_provider_settings(
 fn ProviderRouter::sync_current_provider_targets(
   self : ProviderRouter,
 ) -> Array[ProviderRouteTarget] {
+  // Publishing a selection never makes a new one, even when it is paused.
+  let apps = self.current_provider_ids.keys().to_array()
+  apps.sort()
   let targets : Array[ProviderRouteTarget] = []
-  let app_types : Array[String] = []
-  for app_type in self.providers.keys() {
-    app_types.push(app_type)
-  }
-  app_types.sort()
-  for app_type in app_types {
-    guard self.providers.get(app_type) is Some(app_providers) else { continue }
-    if app_providers.is_empty() {
-      self.current_provider_ids.remove(app_type)
+  for app in apps {
+    guard self.current_target(app) is Some(provider) else {
+      self.current_provider_ids.remove(app)
       continue
     }
-    let provider_id = match self.current_provider_ids.get(app_type) {
-      Some(current) if app_providers.get(current) is Some(provider) &&
-        provider.enabled => current
-      _ => {
-        let fallback = self.default_current_provider_id(app_type, app_providers)
-        match fallback {
-          Some(id) => {
-            self.current_provider_ids.set(app_type, id)
-            id
-          }
-          None => {
-            self.current_provider_ids.remove(app_type)
-            continue
-          }
-        }
-      }
+    if !provider.enabled ||
+      moon_provider_route_target_has_takeover_placeholder(provider) {
+      continue
     }
-    match app_providers.get(provider_id) {
-      Some(provider) => {
-        if moon_provider_route_target_has_takeover_placeholder(provider) {
-          continue
-        }
-        targets.push(provider)
-      }
-      None => ()
-    }
+    targets.push(provider)
   }
   targets
+}
+
+///|
+fn ProviderRouter::current_target(
+  self : ProviderRouter,
+  app : String,
+) -> ProviderRouteTarget? {
+  self.current_provider_id(app).bind(id => self.provider_by_id(app, id))
 }
 
 ///|
@@ -1159,34 +1144,6 @@ fn moon_provider_route_target_has_takeover_placeholder(
     Some(settings) => moon_settings_has_proxy_managed_placeholder(settings)
     None => false
   }
-}
-
-///|
-fn ProviderRouter::default_current_provider_id(
-  self : ProviderRouter,
-  app_type : String,
-  app_providers : Map[String, ProviderRouteTarget],
-) -> String? {
-  let ids : Array[String] = []
-  for id in app_providers.keys() {
-    if app_providers.get(id) is Some(provider) && provider.enabled {
-      ids.push(id)
-    }
-  }
-  if ids.is_empty() {
-    return None
-  }
-  ids.sort_by(fn(left, right) {
-    guard app_providers.get(left) is Some(left_provider) else { return 1 }
-    guard app_providers.get(right) is Some(right_provider) else { return -1 }
-    provider_moon_sort_compare(
-      left_provider,
-      self.provider_sort_index(app_type, left),
-      right_provider,
-      self.provider_sort_index(app_type, right),
-    )
-  })
-  ids.get(0)
 }
 
 ///|
@@ -1261,7 +1218,7 @@ fn ProviderRouter::delete_universal_provider(
 ) -> Bool {
   let existed = self.universal_providers.get(id) is Some(_)
   self.universal_providers.remove(id)
-  for app_type in ["claude", "codex", "gemini"] {
+  for app_type in universal_provider_apps {
     ignore(
       self.delete_provider(app_type, universal_app_provider_id(app_type, id)),
     )
@@ -1276,9 +1233,24 @@ fn ProviderRouter::sync_universal_provider(
 ) -> Bool {
   guard self.universal_providers.get(id) is Some(provider) else { return false }
   guard provider is Object(obj) else { return false }
-  for app_type in ["claude", "codex", "gemini"] {
+  for app_type in universal_provider_apps {
     if universal_provider_app_enabled(obj, app_type) {
-      self.upsert_provider(universal_provider_route_target(obj, app_type, id))
+      let target = universal_provider_route_target(obj, app_type, id)
+      // Sync configuration, not the user's decision to pause an account.
+      let next = match self.provider_by_id(app_type, target.provider_id) {
+        Some(old) =>
+          {
+            ..target,
+            enabled: old.enabled,
+            revision: if target.same_route(old) {
+              old.revision
+            } else {
+              Some(generate_request_log_id())
+            },
+          }
+        None => target
+      }
+      self.upsert_provider(next)
     } else {
       ignore(
         self.delete_provider(app_type, universal_app_provider_id(app_type, id)),
@@ -1312,6 +1284,11 @@ fn universal_provider_route_target(
     origin="universal",
   )
 }
+
+///|
+let universal_provider_apps : ReadOnlyArray[String] = [
+  "claude", "codex", "gemini",
+]
 
 ///|
 fn universal_app_provider_id(app_type : String, id : String) -> String {
@@ -1413,7 +1390,6 @@ fn ProviderRouter::delete_provider(
   if provider.is_builtin_route() {
     return false
   }
-  let was_current = self.current_provider_ids.get(app_type) == Some(provider_id)
   app_providers.remove(provider_id)
   self.providers.set(app_type, app_providers)
   self.remove_from_failover_queue(app_type, provider_id)
@@ -1422,13 +1398,7 @@ fn ProviderRouter::delete_provider(
     app_sort_indices.remove(provider_id)
     self.provider_sort_indices.set(app_type, app_sort_indices)
   }
-  if was_current {
-    match self.default_current_provider_id(app_type, app_providers) {
-      Some(next_provider_id) =>
-        self.current_provider_ids.set(app_type, next_provider_id)
-      None => self.current_provider_ids.remove(app_type)
-    }
-  }
+  ignore(self.clear_current_provider(app_type, provider_id~))
   true
 }
 
@@ -1443,19 +1413,7 @@ fn ProviderRouter::remove_provider_from_live_config(
     return false
   }
   self.remove_from_failover_queue(app_type, provider_id)
-  if self.current_provider_ids.get(app_type) == Some(provider_id) {
-    match self.providers.get(app_type) {
-      Some(app_providers) =>
-        for candidate_id in app_providers.keys() {
-          if candidate_id != provider_id {
-            self.current_provider_ids.set(app_type, candidate_id)
-            return true
-          }
-        }
-      None => ()
-    }
-    self.current_provider_ids.remove(app_type)
-  }
+  ignore(self.clear_current_provider(app_type, provider_id~))
   true
 }
 
@@ -2233,6 +2191,9 @@ fn ProviderRouter::baseline(
     ProviderSelection::err(ProviderQuotaExhausted)
   } else if open {
     ProviderSelection::err(AllProvidersCircuitOpen)
+  } else if selected is Some(id) &&
+    self.provider_by_id(app_type, id) is Some({ enabled: false, .. }) {
+    ProviderSelection::err(ProviderPaused)
   } else {
     ProviderSelection::err(NoProvidersConfigured)
   }

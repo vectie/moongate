@@ -1,5 +1,36 @@
 ///|
-async test "preview, actual wire, local block and recovery agree on one route" {
+priv struct RouteFixture {
+  gate : Gateway
+  port : Int32
+  solar_port : Int32
+  wire : Array[String]
+  mut reject_lunar : Bool
+  mut pause_solar_during_attempt : Bool
+}
+
+///|
+fn RouteFixture::activity(self : RouteFixture) -> Json {
+  self.gate.usage.stats.route_activity(
+    "openclaw",
+    "b",
+    router=Some(self.gate.proxy.provider_router),
+  )
+}
+
+///|
+async fn RouteFixture::send(self : RouteFixture) -> Int32 {
+  let (reply, _) = @http.post(
+    "http://127.0.0.1:\{self.port}/openclaw/v1/chat/completions",
+    (
+      #|{"model":"second","messages":[{"role":"user","content":"ok"}]}
+    ),
+    headers={ "Content-Type": "application/json" },
+  )
+  reply.code
+}
+
+///|
+async fn with_route_fixture(run : async (RouteFixture) -> Unit) -> Unit {
   let server = @httpx.Server::new("127.0.0.1", 0)
   defer server.close()
   let lunar = @httpx.Server::new("127.0.0.1", 0)
@@ -11,7 +42,6 @@ async test "preview, actual wire, local block and recovery agree on one route" {
   let router = gate.proxy.provider_router
   let app = "openclaw"
   let wire : Array[String] = []
-  let mut reject_lunar = false
   for
     (id, port, model, billing) in [
       ("a", lunar.port(), "first", "metered"),
@@ -32,19 +62,13 @@ async test "preview, actual wire, local block and recovery agree on one route" {
   router.set_failover_queue(app, ["a", "b"])
   router.set_auto_failover(app, true)
   router.set_current_provider(app, "b")
-  let stats = gate.usage.stats
-  fn activity() {
-    stats.route_activity(app, "b", router=Some(router))
-  }
-  async fn send() {
-    let (reply, _) = @http.post(
-      "http://127.0.0.1:\{server.port()}/openclaw/v1/chat/completions",
-      (
-        #|{"model":"second","messages":[{"role":"user","content":"ok"}]}
-      ),
-      headers={ "Content-Type": "application/json" },
-    )
-    reply.code
+  let fixture : RouteFixture = {
+    gate,
+    port: server.port(),
+    solar_port: solar.port(),
+    wire,
+    reject_lunar: false,
+    pause_solar_during_attempt: false,
   }
   @async.with_timeout(12000, () => {
     @async.with_task_group(group => {
@@ -57,7 +81,13 @@ async test "preview, actual wire, local block and recovery agree on one route" {
                 id + ":" + json_string_field(json, "model").unwrap_or(""),
               )
               w.header().set("Content-Type", "application/json")
-              if reject_lunar && id == "a" {
+              if fixture.reject_lunar && id == "a" {
+                if fixture.pause_solar_during_attempt {
+                  router.upsert_provider({
+                    ..router.provider_by_id(app, "b").unwrap(),
+                    enabled: false,
+                  })
+                }
                 w.write_header(429)
                 w.write("{}")
                 w.flush()
@@ -76,213 +106,471 @@ async test "preview, actual wire, local block and recovery agree on one route" {
         )
       }
       group.spawn_bg(() => gate.serve_routes(server), no_wait=true)
-      let preview = activity()
-      let (models_response, models) = @http.get(
-        "http://127.0.0.1:\{server.port()}/openclaw/v1/models",
-      )
-      assert_eq(models_response.code, 200)
+
+      run(fixture)
+    })
+  })
+}
+
+///|
+async test "preview, actual wire, local block and recovery agree on one route" {
+  with_route_fixture(fixture => {
+    let gate = fixture.gate
+    let router = gate.proxy.provider_router
+    let app = "openclaw"
+    let stats = gate.usage.stats
+    let wire = fixture.wire
+    let preview = fixture.activity()
+    let (models_response, models) = @http.get(
+      "http://127.0.0.1:\{fixture.port}/openclaw/v1/models",
+    )
+    assert_eq(models_response.code, 200)
+    assert_true(
+      @json.parse(models.text())
+      is { "models": Array([{ "slug": "first", .. }, ..]), .. },
+    )
+    assert_eq(fixture.send(), 200)
+    assert_eq(wire, ["a:first"])
+    assert_true(
+      preview
+      is {
+        "next": {
+          "first": { "name": "Lunar", "billing": "metered", .. },
+          "backups": Array([{ "name": "Solar", .. }]),
+          ..
+        },
+        ..
+      },
+    )
+    assert_true(
+      fixture.activity()
+      is { "latest": { "providerId": "a", "reason": "queue", .. }, .. },
+    )
+    router.set_auto_failover(app, false)
+    assert_eq(fixture.send(), 200)
+    assert_eq(wire, ["a:first", "b:second"])
+    let saved = router.provider_by_id(app, "b").unwrap()
+    router.upsert_provider({
+      ..saved,
+      settings_config: Some({
+        "limitMode": "stop",
+        "limitDailyUsd": "0",
+        "billingSource": "plan",
+      }),
+    })
+    assert_eq(fixture.send(), 503)
+    assert_eq(wire.length(), 2)
+    let related = usage_request_log_filters_from_request(
+      "/usage/logs?relatedProvider=solar",
+      None,
+    )
+    assert_true(stats.usage_logs_paginated_json(related) is { "total": 3, .. })
+    let actual = RequestLogFilters::new(provider_name=Some("Solar"))
+    assert_true(stats.usage_logs_paginated_json(actual) is { "total": 1, .. })
+    assert_true(
+      fixture.activity()
+      is {
+        "latest": { "statusCode": 503, "selectedName": "Solar", .. },
+        "lastSuccess": { "providerId": "b", .. },
+        "incidents": Array([]),
+        ..
+      },
+    )
+    router.upsert_provider(saved)
+    assert_eq(fixture.send(), 200)
+    assert_eq(wire.length(), 3)
+    assert_true(
+      fixture.activity()
+      is { "latest": { "success": true, .. }, "incidents": Array([]), .. },
+    )
+    router.set_auto_failover(app, true)
+    fixture.reject_lunar = true
+    assert_eq(fixture.send(), 200)
+    assert_eq(wire, ["a:first", "b:second", "b:second", "a:first", "b:second"])
+    assert_true(
+      fixture.activity()
+      is {
+        "latest": { "reason": "failover", .. },
+        "degraded": Array(
+          [{ "from": "Lunar", "to": "Solar", "status": 429, .. }],
+        ),
+        ..
+      },
+    )
+    let lunar_requests = RequestLogFilters::new(related_provider=Some("lunar"))
+    assert_true(
+      stats.usage_logs_paginated_json(lunar_requests) is { "total": 2, .. },
+    )
+    assert_true(stats.usage_logs_paginated_json(related) is { "total": 5, .. })
+    assert_true(stats.usage_logs_paginated_json(actual) is { "total": 3, .. })
+    assert_true(router.provider_inflight.is_empty())
+    fixture.reject_lunar = false
+    assert_eq(fixture.send(), 200)
+    assert_true(fixture.activity() is { "degraded": Array([]), .. })
+    // The two UI/config commands must leave the saved choice alone, even
+    // when the queue legitimately sends to a different provider first.
+    with_binding_workspace(root => {
       assert_true(
-        @json.parse(models.text())
-        is { "models": Array([{ "slug": "first", .. }, ..]), .. },
+        moon_binding_write_moondesk_provider(
+          root,
+          "127.0.0.1",
+          fixture.port,
+          "second",
+        )
+        is Ok(_),
       )
-      assert_eq(send(), 200)
-      assert_eq(wire, ["a:first"])
+      gate.proxy.proxy_takeover_enabled[app] = true
+      let manifest = moon_binding_moon_entry(root)
+      let base = "http://127.0.0.1:\{fixture.port}/proxy/"
+      for
+        (path, key) in [
+          ("app-config", "autoFailoverEnabled"),
+          ("auto-failover-enabled", "enabled"),
+        ] {
+        for enabled in [false, true, false] {
+          let (reply, _) = @http.post(
+            base + "\{path}?appType=openclaw&\{key}=\{enabled}",
+            Json::empty_object(),
+            headers={ "x-moongate-control-token": "test-control" },
+          )
+          assert_eq(reply.code, 200)
+          let restored = ProxyService::new("127.0.0.1", fixture.port)
+          restored.load_provider_store()
+          if enabled {
+            let (stale, _) = @http.post(
+              base + "auto-failover-enabled",
+              (
+                {
+                  "appType": "openclaw",
+                  "expectedProviderId": "a",
+                  "enabled": false,
+                } : Json),
+              headers={ "x-moongate-control-token": "test-control" },
+            )
+            assert_eq(stale.code, 400)
+          }
+          for state in [router, restored.provider_router] {
+            assert_eq(state.current_provider_id(app), Some("b"))
+            assert_eq(state.auto_failover_enabled_for_app(app), enabled)
+            assert_eq(state.ordered_failover_queue(app), ["a", "b"])
+            assert_eq(
+              state.select_providers(app).providers[0].provider_id,
+              if enabled {
+                "a"
+              } else {
+                "b"
+              },
+            )
+          }
+          assert_eq(moon_binding_moon_entry(root), manifest)
+          for client in ["moondesk", "moonclaw"] {
+            assert_true(
+              gate.proxy.app_binding_status_json(
+                client,
+                "127.0.0.1",
+                fixture.port,
+              )
+              is { "bound": true, .. },
+            )
+          }
+          assert_eq(fixture.send(), 200)
+          assert_eq(
+            wire.last(),
+            Some(if enabled { "a:first" } else { "b:second" }),
+          )
+        }
+      }
+    })
+    router.set_auto_failover(app, true)
+    router.remove_from_failover_queue(app, "b")
+    let before = wire.length()
+    assert_eq(fixture.send(), 503)
+    assert_eq(wire.length(), before)
+    assert_true(
+      fixture.activity()
+      is {
+        "next": {
+          "error": "moongate_fallback_restricted",
+          "direct": { "id": "b", .. },
+          "restricted": Array([{ "id": "a", .. }]),
+          ..
+        },
+        "latest": { "selectionError": "moongate_fallback_restricted", .. },
+        ..
+      },
+    )
+    assert_true(
+      stats.request_logs.last()
+      is Some(
+        {
+          provider_id: "unknown",
+          route: Some({ "blockedFallback": "a", .. }),
+          ..
+        },
+      ),
+    )
+    assert_true(router.provider_inflight.is_empty())
+    router.upsert_provider({ ..saved, enabled: false, })
+    assert_true(router.next_route(app, "b") is { "direct": Null, .. })
+    router.upsert_provider(saved)
+    router.set_failover_queue(app, ["a", "b"])
+    assert_eq(fixture.send(), 200)
+    assert_eq(wire.last(), Some("a:first"))
+    router.set_auto_failover(app, false)
+    assert_eq(fixture.send(), 200)
+    assert_eq(wire.last(), Some("b:second"))
+  })
+}
+
+///|
+async test "pause, resume and removal preserve the managed choice across reload and concurrent edits" {
+  with_route_fixture(fixture => {
+    let gate = fixture.gate
+    let router = gate.proxy.provider_router
+    let app = "openclaw"
+    let stats = gate.usage.stats
+    let wire = fixture.wire
+
+    let saved = router.provider_by_id(app, "b").unwrap()
+    gate.proxy.proxy_takeover_enabled[app] = true
+    router.set_auto_failover(app, false)
+    with_binding_workspace(root => {
+      let host = "http://127.0.0.1:\{fixture.port}"
+      let headers : Map[@http.CaseInsensitiveString, String] = {
+        "x-moongate-control-token": "test-control",
+        "Content-Type": "application/json",
+      }
+      async fn availability(enabled : Bool) {
+        let (response, _) = @http.post(
+          host + "/providers/update",
+          (
+            {
+              "appType": app,
+              "id": "b",
+              "name": "Solar Prime",
+              "enabled": enabled,
+              "baseUrl": "http://127.0.0.1:\{fixture.solar_port}/v1",
+              "apiFormat": "openai_chat",
+              "billingSource": "plan",
+              "modelMapping": { "defaultModel": "second" },
+            } : Json),
+          headers~,
+        )
+        assert_eq(response.code, 200)
+      }
+      async fn remove(path : String) {
+        let (response, data) = @http.request(
+          host + path + "?appType=openclaw&id=b",
+          Delete,
+          headers,
+          "",
+        )
+        (response.code, data.text())
+      }
+      async fn resume_solar() {
+        let (response, _) = @http.post(
+          host + "/providers/update",
+          ({ "appType": app, "resumeProviderId": "b" } : Json),
+          headers~,
+        )
+        response.code
+      }
       assert_true(
-        preview
+        moon_binding_write_moondesk_provider(
+          root,
+          "127.0.0.1",
+          fixture.port,
+          "second",
+        )
+        is Ok(_),
+      )
+      let original = moon_binding_moon_entry(root)
+      let count = wire.length()
+      availability(false)
+      assert_eq(router.current_provider_id(app), Some("b"))
+      let restored = ProxyService::new("127.0.0.1", fixture.port)
+      restored.load_provider_store()
+      assert_eq(restored.provider_router.current_provider_id(app), Some("b"))
+      assert_true(
+        restored.provider_router
+        .sync_current_provider_targets()
+        .all(p => p.app_type != app),
+      )
+      assert_eq(restored.provider_router.current_provider_id(app), Some("b"))
+      assert_eq(fixture.send(), 503)
+      assert_eq(wire.length(), count)
+      assert_true(
+        fixture.activity()
         is {
-          "next": {
-            "first": { "name": "Lunar", "billing": "metered", .. },
-            "backups": Array([{ "name": "Solar", .. }]),
+          "latest": { "selectionError": "moongate_provider_paused", .. },
+          ..
+        },
+      )
+      let paused = router.current_target(app).unwrap()
+      assert_eq(resume_solar(), 200)
+      let resumed = router.current_target(app).unwrap()
+      assert_true(resumed.enabled)
+      assert_eq(resumed.revision, paused.revision)
+      assert_eq(resumed.api_key, Some("fixture"))
+      assert_eq(moon_binding_moon_entry(root), original)
+      assert_eq(wire.length(), count)
+      assert_eq(fixture.send(), 200)
+      assert_eq(wire.last(), Some("b:second"))
+      router.set_auto_failover(app, true)
+      router.remove_from_failover_queue(app, "b")
+      for enabled in [true, false, true] {
+        availability(enabled)
+        assert_eq(fixture.send(), 503)
+        assert_eq(wire.length(), count + 1)
+        assert_true(
+          fixture.activity()
+          is {
+            "latest": { "selectionError": "moongate_fallback_restricted", .. },
             ..
           },
-          ..
-        },
-      )
-      assert_true(
-        activity()
-        is { "latest": { "providerId": "a", "reason": "queue", .. }, .. },
-      )
+        )
+      }
+      router.add_to_failover_queue(app, "b")
+      availability(false)
+      assert_eq(fixture.send(), 200)
+      assert_eq(wire.last(), Some("a:first"))
       router.set_auto_failover(app, false)
-      assert_eq(send(), 200)
-      assert_eq(wire, ["a:first", "b:second"])
-      let saved = router.provider_by_id(app, "b").unwrap()
-      router.upsert_provider({
-        ..saved,
-        settings_config: Some({
-          "limitMode": "stop",
-          "limitDailyUsd": "0",
-          "billingSource": "plan",
-        }),
-      })
-      assert_eq(send(), 503)
-      assert_eq(wire.length(), 2)
-      let related = usage_request_log_filters_from_request(
-        "/usage/logs?relatedProvider=solar",
-        None,
-      )
+      router.set_current_provider(app, "a")
+      assert_eq(resume_solar(), 400)
+      assert_false(router.provider_by_id(app, "b").unwrap().enabled)
+      availability(true)
+      assert_eq(router.current_provider_id(app), Some("a"))
       assert_true(
-        stats.usage_logs_paginated_json(related) is { "total": 3, .. },
-      )
-      let actual = RequestLogFilters::new(provider_name=Some("Solar"))
-      assert_true(stats.usage_logs_paginated_json(actual) is { "total": 1, .. })
-      assert_true(
-        activity()
+        gate.proxy.provider_removal_preview(app, "b")
         is {
-          "latest": { "statusCode": 503, "selectedName": "Solar", .. },
-          "lastSuccess": { "providerId": "b", .. },
-          "incidents": Array([]),
-          ..
-        },
-      )
-      router.upsert_provider(saved)
-      assert_eq(send(), 200)
-      assert_eq(wire.length(), 3)
-      assert_true(
-        activity()
-        is { "latest": { "success": true, .. }, "incidents": Array([]), .. },
-      )
-      router.set_auto_failover(app, true)
-      reject_lunar = true
-      assert_eq(send(), 200)
-      assert_eq(wire, ["a:first", "b:second", "b:second", "a:first", "b:second"])
-      assert_true(
-        activity()
-        is {
-          "latest": { "reason": "failover", .. },
-          "degraded": Array(
-            [{ "from": "Lunar", "to": "Solar", "status": 429, .. }],
+          "inUse": false,
+          "queued": true,
+          "remaining": Array(
+            [{ "name": "Lunar", "billing": "metered", "enabled": true, .. }],
           ),
           ..
         },
       )
-      let lunar_requests = RequestLogFilters::new(
-        related_provider=Some("lunar"),
-      )
-      assert_true(
-        stats.usage_logs_paginated_json(lunar_requests) is { "total": 2, .. },
-      )
-      assert_true(
-        stats.usage_logs_paginated_json(related) is { "total": 5, .. },
-      )
-      assert_true(stats.usage_logs_paginated_json(actual) is { "total": 3, .. })
-      assert_true(router.provider_inflight.is_empty())
-      reject_lunar = false
-      assert_eq(send(), 200)
-      assert_true(activity() is { "degraded": Array([]), .. })
-      // The two UI/config commands must leave the saved choice alone, even
-      // when the queue legitimately sends to a different provider first.
-      with_binding_workspace(root => {
-        assert_true(
-          moon_binding_write_moondesk_provider(
-            root,
-            "127.0.0.1",
-            server.port(),
-            "second",
-          )
-          is Ok(_),
-        )
-        gate.proxy.proxy_takeover_enabled[app] = true
-        let manifest = moon_binding_moon_entry(root)
-        let base = "http://127.0.0.1:\{server.port()}/proxy/"
-        for
-          (path, key) in [
-            ("app-config", "autoFailoverEnabled"),
-            ("auto-failover-enabled", "enabled"),
-          ] {
-          for enabled in [false, true, false] {
-            let (reply, _) = @http.post(
-              base + "\{path}?appType=openclaw&\{key}=\{enabled}",
-              Json::empty_object(),
-              headers={ "x-moongate-control-token": "test-control" },
-            )
-            assert_eq(reply.code, 200)
-            let restored = ProxyService::new("127.0.0.1", server.port())
-            restored.load_provider_store()
-            if enabled {
-              let (stale, _) = @http.post(
-                base + "auto-failover-enabled",
-                (
-                  {
-                    "appType": "openclaw",
-                    "expectedProviderId": "a",
-                    "enabled": false,
-                  } : Json),
-                headers={ "x-moongate-control-token": "test-control" },
-              )
-              assert_eq(stale.code, 400)
-            }
-            for state in [router, restored.provider_router] {
-              assert_eq(state.current_provider_id(app), Some("b"))
-              assert_eq(state.auto_failover_enabled_for_app(app), enabled)
-              assert_eq(state.ordered_failover_queue(app), ["a", "b"])
-              assert_eq(
-                state.select_providers(app).providers[0].provider_id,
-                if enabled {
-                  "a"
-                } else {
-                  "b"
-                },
-              )
-            }
-            assert_eq(moon_binding_moon_entry(root), manifest)
-            for client in ["moondesk", "moonclaw"] {
-              assert_true(
-                gate.proxy.app_binding_status_json(
-                  client,
-                  "127.0.0.1",
-                  server.port(),
-                )
-                is { "bound": true, .. },
-              )
-            }
-            assert_eq(send(), 200)
-            assert_eq(
-              wire.last(),
-              Some(if enabled { "a:first" } else { "b:second" }),
-            )
-          }
-        }
-      })
+      // A different window connected b after the first window opened Delete.
+      router.set_current_provider(app, "b")
+      let other = router.provider_by_id(app, "a").unwrap()
+      router.upsert_provider({ ..other, model_mapping: saved.model_mapping, })
+      for path in ["/providers", "/providers/live", "/providers/current"] {
+        let (status, body) = remove(path)
+        assert_eq(status, 400)
+        assert_true(@json.parse(body) is { "error": "provider_in_use", .. })
+      }
+      assert_eq(moon_binding_moon_entry(root), original)
+      assert_eq(fixture.send(), 200)
+      assert_eq(wire.last(), Some("b:second"))
+      router.set_current_provider(app, "a")
+      assert_eq(remove("/providers").0, 200)
+      assert_eq(fixture.send(), 200)
+      assert_eq(wire.last(), Some("a:second"))
+      assert_eq(wire.length(), count + 4)
       router.set_auto_failover(app, true)
-      router.remove_from_failover_queue(app, "b")
-      let before = wire.length()
-      assert_eq(send(), 503)
-      assert_eq(wire.length(), before)
-      assert_true(
-        activity()
-        is {
-          "next": {
-            "error": "moongate_fallback_restricted",
-            "direct": { "id": "b", .. },
-            "restricted": Array([{ "id": "a", .. }]),
-            ..
-          },
-          "latest": { "selectionError": "moongate_fallback_restricted", .. },
-          ..
-        },
+      ignore(router.clear_current_provider(app))
+      let unselected = gate.proxy.app_binding_status_json(
+        "moonclaw",
+        "127.0.0.1",
+        fixture.port,
       )
+      assert_true(
+        unselected
+        is { "selectionRequired": true, "modelDrift": Null, "bound": false, .. },
+      )
+      assert_true(gate.proxy.catalog_provider(app) is None)
+      assert_eq(fixture.send(), 503)
+      assert_eq(wire.length(), count + 4)
       assert_true(
         stats.request_logs.last()
         is Some(
           {
-            provider_id: "unknown",
-            route: Some({ "blockedFallback": "a", .. }),
+            route: Some(
+              { "selectionError": "moongate_provider_selection_required", .. },
+            ),
             ..
           },
         ),
       )
-      assert_true(router.provider_inflight.is_empty())
-      router.upsert_provider({ ..saved, enabled: false, })
-      assert_true(router.next_route(app, "b") is { "direct": Null, .. })
-      router.upsert_provider(saved)
-      router.set_failover_queue(app, ["a", "b"])
-      assert_eq(send(), 200)
-      assert_eq(wire.last(), Some("a:first"))
-      router.set_auto_failover(app, false)
-      assert_eq(send(), 200)
-      assert_eq(wire.last(), Some("b:second"))
+      // Independent manual clients may intentionally use only a queue.
+      gate.proxy.proxy_takeover_enabled[app] = false
+      assert_true(
+        gate.proxy.catalog_provider(app) is Some({ provider_id: "a", .. }),
+      )
+      assert_eq(fixture.send(), 200)
+      assert_eq(wire.length(), count + 5)
     })
   })
+}
+
+///|
+async test "a retry skips a provider paused during the preceding attempt" {
+  with_route_fixture(fixture => {
+    fixture.reject_lunar = true
+    fixture.pause_solar_during_attempt = true
+    assert_true(fixture.send() >= 400)
+    assert_eq(fixture.wire, ["a:first"])
+  })
+}
+
+///|
+test "exact related provider follows historical selection, attempts and delivery without leaking scopes" {
+  let stats = TrafficStats::new()
+  for
+    (id, scope, name, delivered, route) in [
+      ("1", "openclaw", "Old name", "a", Json::null()),
+      ("2", "openclaw", "New name", "a", ({ "selectedProvider": "a" } : Json)),
+      (
+        "3",
+        "openclaw",
+        "unknown",
+        "unknown",
+        ({ "selectedProvider": "a" } : Json),
+      ),
+      (
+        "4",
+        "openclaw",
+        "Other",
+        "x",
+        ({ "attempts": [{ "providerId": "a" }] } : Json),
+      ),
+      ("5", "openclaw", "New name", "ab", Json::null()),
+      ("6", "openclaw", "a", "A", Json::null()),
+      ("7", "codex", "New name", "a", Json::null()),
+    ] {
+    stats.record_request_log(
+      RequestLog::new(
+        request_id=id,
+        app_type=scope,
+        provider_name=Some(name),
+        provider_id=delivered,
+        route=Some(route),
+        model="test",
+        usage=TokenUsage::empty(),
+        status_code=if id == "3" { 503 } else { 200 },
+      ),
+    )
+  }
+  let filter = usage_request_log_filters_from_request(
+    "/usage/logs?appType=openclaw&relatedProviderId=a",
+    None,
+  )
+  assert_true(
+    stats.usage_logs_paginated_json(filter)
+    is {
+      "total": 4,
+      "data": Array(
+        [
+          { "requestId": "4", .. },
+          { "requestId": "3", .. },
+          { "providerName": "New name", .. },
+          { "providerName": "Old name", .. },
+        ],
+      ),
+      ..
+    },
+  )
 }
 
 ///|

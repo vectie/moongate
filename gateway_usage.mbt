@@ -1249,6 +1249,9 @@ fn usage_request_log_filters_from_request(
     related_provider=usage_string_from_request(
       path, filter_body, "relatedProvider",
     ),
+    related_provider_id=usage_string_from_request(
+      path, filter_body, "relatedProviderId",
+    ),
     model=usage_string_from_request(path, filter_body, "model"),
     status_code=usage_int_from_request(path, filter_body, "statusCode"),
     start_date=usage_int_from_request(path, filter_body, "startDate"),
