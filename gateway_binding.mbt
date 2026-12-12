@@ -527,6 +527,8 @@ async fn ProxyService::app_binding_status_json(
       self.provider_router.provider_by_id(provider_app_type, provider_id)
     None => None
   }
+  let mut service_ready : Bool? = None
+  let mut workspace_ready : Bool? = None
   let mut managed = false
   let mut bound = false
   let mut stale = false
@@ -548,13 +550,14 @@ async fn ProxyService::app_binding_status_json(
         Some(item) => json_string_field(item, "baseUrl")
         None => None
       }
-      bound = moon_binding_moonclaw_initialized(root) &&
+      workspace_ready = Some(moon_binding_moonclaw_initialized(root))
+      if app_type == "moondesk" {
+        service_ready = Some(moon_binding_moondesk_service_configured(root))
+      }
+      bound = workspace_ready == Some(true) &&
         configured_url == Some(expected) &&
         moon_binding_model_matches(entry, model) &&
-        (
-          app_type == "moonclaw" ||
-          moon_binding_moondesk_service_configured(root)
-        )
+        service_ready != Some(false)
       stale = managed && !bound
       config_path = manifest_path
 
@@ -582,6 +585,13 @@ async fn ProxyService::app_binding_status_json(
     }
     _ => ()
   }
+  let takeover = self.proxy_takeover_enabled
+    .get(provider_app_type)
+    .unwrap_or(false)
+  if bound && (!takeover || current_provider is None) {
+    bound = false
+    stale = true
+  }
   let state = if !installed {
     "not_installed"
   } else if bound {
@@ -606,6 +616,15 @@ async fn ProxyService::app_binding_status_json(
     },
     "bindingMode": Json::string(mode),
     "bindingTarget": Json(moon_binding_target(app_type)),
+    "serviceConfigured": match service_ready {
+      Some(ready) => Json(ready)
+      None => Json::null()
+    },
+    "workspaceInitialized": match workspace_ready {
+      Some(ready) => Json(ready)
+      None => Json::null()
+    },
+    "takeoverEnabled": Json(takeover),
     "bindingState": Json::string(state),
     "managedBindingFound": Json::boolean(managed),
     "bound": Json::boolean(bound),

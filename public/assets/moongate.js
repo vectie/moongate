@@ -82,13 +82,85 @@ function setPrimaryGoalAction(label, detail, action, target, recovery = "") {
   }
 }
 
+function routeTime(row) {
+  return new Date(row.createdAt * 1000).toLocaleString();
+}
+
+function renderRouteActivity(connection, activity) {
+  const target = $("route-activity");
+  if (!target) return;
+  const latest = activity?.latest;
+  const issues = activity?.incidents || [];
+  const label = value => escapeHtml(uiLabel(value));
+  const lines = [];
+  if (connection?.state.wired) {
+    const {provider} = connection;
+    lines.push(`<p>${label("Shared Moon apps route")}: <strong>${content(provider.name || provider.id)}</strong> · ${label("Default model")}: ${content(provider.modelMapping?.defaultModel || uiLabel("Unknown"))}</p>`);
+  }
+  const describe = row => {
+    const model = row.requestModel && row.requestModel !== row.model ? row.requestModel + " → " + row.model : row.model;
+    return [row.providerName, model, requestScenario(row), requestResult(row), routeTime(row)].map(content).join(" · ");
+  };
+  if (latest) {
+    const latestLink = issues.length && issues[0].latest.requestId !== latest.requestId
+      ? `<button type="button" class="button-secondary" data-inspect="${escapeHtml(latest.requestId)}">${label("Details")}</button>` : "";
+    lines.push(`<p>${label("Latest request")}: ${describe(latest)} ${latestLink}</p>`);
+    if (!latest.success && activity.lastSuccess) lines.push(`<p>${label("Last successful round")}: ${describe(activity.lastSuccess)}</p>`);
+    for (const issue of issues) {
+      const row = issue.latest;
+      const same = row.requestId === latest.requestId;
+      const stages = {stream:"Stream", upstream:"Upstream", response:"Response", routing:"Routing"};
+      const context = same ? "" : describe(row) + " · ";
+      const inspect = issue === issues[0] ? "" : `<button class="button-secondary" type="button" data-inspect="${escapeHtml(row.requestId)}">${label("Inspect request")}</button>`;
+      lines.push(`<p class="route-issue">${context}<strong>${label(stages[issue.stage])} · HTTP ${Number(row.statusCode)} × ${Number(issue.count)}</strong> — ${label(requestAdvice({...row, stage:issue.stage}))} ${inspect}</p>`);
+    }
+    const cases = activity.capabilities || [];
+    if (cases.length > 1) {
+      lines.push(`<details><summary>${label("Observed scenarios")} (${cases.length})</summary>${cases.map(row => `<p>${describe(row)}</p>`).join("")}</details>`);
+    }
+  }
+  const markup = lines.join("");
+  if (target.routeMarkup !== markup) {
+    const open = target.querySelector("details")?.open;
+    target.innerHTML = target.routeMarkup = markup;
+    if (open && target.querySelector("details")) target.querySelector("details").open = true;
+  }
+  target.hidden = !markup;
+  const panel = $("route-inspection");
+  if (panel?.dataset.request && panel.dataset.request !== latest?.requestId &&
+      !issues.some(issue => issue.latest.requestId === panel.dataset.request)) {
+    panel.hidden = true;
+    delete panel.dataset.request;
+  }
+}
+
+async function inspectRouteRequest(id) {
+  const panel = $("route-inspection");
+  if (!panel || !id) return;
+  if (panel.dataset.request === id) {
+    panel.hidden = true;
+    delete panel.dataset.request;
+    return;
+  }
+  panel.hidden = false;
+  panel.dataset.request = id;
+  panel.textContent = uiLabel("Loading…");
+  const probe = await safeGetJson(`${endpoints.requestDetail}/${encodeURIComponent(id)}`);
+  if (panel.dataset.request !== id) return;
+  const detail = probe.ok && probe.data?.requestId === id ? probe.data : null;
+  panel.innerHTML = requestDetailMarkup(detail, uiLabel("Request no longer available")) +
+    `<button type="button" class="button-secondary" data-inspect="${escapeHtml(id)}">${escapeHtml(uiLabel("Close"))}</button>`;
+}
+
 function renderGoalCompass(state) {
   const healthKnown = typeof state.healthOk === "boolean";
   const connection = primaryConnection();
   const providerDone = connection?.state.saved === true;
   const routingDone = state.proxyRunning === true;
   const appDone = connection?.state.wired === true;
-  const observed = connection?.state.ready === true && routeObservation?.observed === true;
+  const activity = appDone && routeObservation?.providerId === connection.provider.id ? routeObservation : null;
+  const observed = Boolean(activity?.latest);
+  renderRouteActivity(connection, activity);
   let current = "";
 
   if (healthKnown && state.healthOk) {
@@ -127,7 +199,7 @@ function renderGoalCompass(state) {
   } else if (!providerDone) {
     setPrimaryGoalAction(
       "Add a provider",
-      "Choose a provider template, retain credentials as host secrets, then run its bounded connection test.",
+      "Save a provider for MoonDesk.",
       "navigate",
       "providers",
     );
@@ -140,29 +212,23 @@ function renderGoalCompass(state) {
       "start-routing",
       "",
     );
+  } else if (connection.row.binding.bindingState === "stale") {
+    setPrimaryGoalAction("Repair Connection", "The saved workspace configuration does not match MoonGate.", "navigate", "bindings");
   } else if (!appDone) {
     setPrimaryGoalAction(
       "Connect an app",
-      "Bind one detected app to the tested provider and verify its real configuration.",
+      "Choose a provider for the shared Moon workspace.",
       "navigate",
       "bindings",
     );
-  } else if (!connection.state.tested) {
-    setPrimaryGoalAction("Test provider", "Test the saved provider used by MoonDesk.", "provider", connection.provider.id);
+  } else if (activity?.failed) {
+    setPrimaryGoalAction("Refresh", "Could not read recent requests.", "refresh", "");
   } else if (!observed) {
-    setPrimaryGoalAction(
-      "Verify connection",
-      "Send a request from MoonDesk, then check the graph and route traffic.",
-      "navigate",
-      "connections",
-    );
+    setPrimaryGoalAction("Refresh", "Connected. Send a message in MoonDesk to see a request here.", "refresh", "");
   } else {
-    setPrimaryGoalAction(
-      "Review live usage",
-      "Traffic was observed on the shared Moon apps route.",
-      "navigate",
-      "usage",
-    );
+    const issue = activity.incidents?.[0];
+    setPrimaryGoalAction("Inspect request", issue ? "Check the failed scenario below." : "Connected",
+      "request", (issue?.latest || activity.latest).requestId);
   }
 }
 
@@ -196,13 +262,12 @@ function refresh() {
     refreshQueued = true;
     return refreshInFlight;
   }
-  refreshInFlight = refreshDashboard().finally(() => {
-    refreshInFlight = null;
-    if (refreshQueued) {
+  refreshInFlight = (async () => {
+    do {
       refreshQueued = false;
-      Promise.resolve().then(refresh).catch(showError);
-    }
-  });
+      await refreshDashboard();
+    } while (refreshQueued);
+  })().finally(() => { refreshInFlight = null; });
   return refreshInFlight;
 }
 
@@ -302,16 +367,9 @@ async function loadPrimaryRouteObservation() {
   const connection = primaryConnection();
   if (!connection?.state.wired || !connection.provider) { routeObservation = null; return; }
   const {row, provider} = connection;
-  const model = provider.modelMapping?.defaultModel;
   const scope = row.app.providerAppType || row.app.id;
-  const identity = providerConfigIdentity(provider, scope, provider.id);
-  if (routeObservation?.identity !== identity) routeObservation = {identity, since: Math.floor(Date.now()/1000), observed: false};
-  const observation = routeObservation;
-  const probe = await safeGetJson(endpoint(endpoints.usageLogs, {appType: scope, startDate: observation.since, page: 0, pageSize: 12}));
-  if (observation !== routeObservation) return;
-  observation.observed ||= probe.ok && Array.isArray(probe.data?.data) && probe.data.data.some(request =>
-    request.providerId === provider.id && request.model === model && request.appType === scope &&
-    request.statusCode >= 200 && request.statusCode < 300 && !request.error);
+  const probe = await safeGetJson(endpoint(endpoints.usageLogs, {view: "activity", appType: scope, providerId: provider.id}));
+  routeObservation = {providerId: provider.id, failed: !probe.ok, ...(probe.ok ? probe.data : {})};
 }
 
 function showError(error, heading = "Data refresh failed") {
@@ -453,11 +511,18 @@ $("proxy-stop")?.addEventListener("click", () => {
   });
 });
 
+$("goal-compass")?.addEventListener("click", event => {
+  const button = event.target.closest("[data-inspect]");
+  if (button) inspectRouteRequest(button.dataset.inspect).catch(showError);
+});
+
 $("primary-next-action")?.addEventListener("click", () => {
   const button = $("primary-next-action");
   const action = button?.dataset.goalAction || "refresh";
   if (action === "start-routing") {
     postJson(endpoints.proxyStart).then(refresh).catch(showError);
+  } else if (action === "request") {
+    inspectRouteRequest(button.dataset.goalTarget).catch(showError);
   } else if (action === "navigate") {
     navigateToPage(button?.dataset.goalTarget || "overview");
   } else if (action === "provider") {
@@ -514,7 +579,7 @@ $("binding-rows")?.addEventListener("change", event => {
   if (!select) return;
   const row = bindingRows.find(row => row.app.id === select.dataset.bindingProvider);
   const apply = document.querySelector(`[data-binding-action="bind"][data-app="${select.dataset.bindingProvider}"]`);
-  if (apply) apply.disabled = row.binding.bound === true && select.value === row.binding.currentProviderId;
+  if (apply) apply.disabled = !select.value || (row.binding.bound === true && select.value === row.binding.currentProviderId);
 });
 
 $("usage-apply")?.addEventListener("click", () => {
@@ -825,7 +890,11 @@ async function scheduleDashboardRefresh() {
   );
   if (interval === 0) return;
   setTimeout(async () => {
-    if (!document.hidden && !["operations", "advanced", "transcripts", "requests"].includes(activePage)) await refresh().catch(showError);
+    const editingBinding = activePage === "bindings" && (bindingBusy.size || bindingPlanBusy ||
+      document.querySelector('#binding-rows details[open], #binding-rows select:focus'));
+    if (!document.hidden && !editingBinding && !["operations", "advanced", "transcripts", "requests"].includes(activePage)) {
+      await refresh().catch(showError);
+    }
     scheduleDashboardRefresh().catch(showError);
   }, interval);
 }

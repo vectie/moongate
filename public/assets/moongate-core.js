@@ -95,61 +95,41 @@ function acquireControlToken() {
   return controlTokenPromise;
 }
 
-async function requestHeaders(extra) {
-  const token = await acquireControlToken();
-  return {
-    Accept: "application/json",
-    ...(token ? { "X-MoonGate-Control-Token": token } : {}),
-    ...(extra || {}),
-  };
-}
-
 function text(id, value) {
   const node = $(id);
   if (node) node.textContent = value == null || value === "" ? "-" : String(value);
 }
 
-async function getJson(path) {
-  const response = await fetch(path, { headers: await requestHeaders() });
-  if (!response.ok) throw await responseError(response, path);
-  return response.json();
-}
-
-async function responseError(response, path) {
+async function controlJson(path, method, body, retryRead = true) {
+  const session = acquireControlToken();
+  const headers = { Accept: "application/json", "X-MoonGate-Control-Token": await session };
+  if (method !== "GET") headers["Content-Type"] = "application/json";
+  const response = await fetch(path, {
+    method, headers, body: body == null ? undefined : JSON.stringify(body),
+  });
+  if (response.ok && method === "GET") return response.json();
   const raw = await response.text();
-  let detail = "";
-  if (raw) {
-    try {
-      const payload = JSON.parse(raw);
-      detail = firstString(payload, ["message", "error", "detail", "reason"], "");
-    } catch (_error) {
-      detail = raw.trim().slice(0, 240);
+  if (response.ok) return raw ? JSON.parse(raw) : null;
+  let payload;
+  try { payload = JSON.parse(raw); } catch (_) { /* plain error below */ }
+  if (response.status === 401 && payload?.error?.code === "moongate_control_auth_required") {
+    if (session === controlTokenPromise) {
+      controlTokenPromise = null;
+      invalidateSharedReads();
+      if (typeof providerTestResults !== "undefined") providerTestResults.clear();
+      if (typeof invalidateCohortComparison === "function") invalidateCohortComparison("Control authentication changed; capture again");
     }
+    // A replacement gateway can invalidate a tab's control token. Never replay
+    // a write, or retry a provider's own authentication error.
+    if (method === "GET" && retryRead) return controlJson(path, method, body, false);
   }
-  return new Error(detail || `${path} returned ${response.status}`);
+  const detail = payload ? firstString(payload, ["message", "error", "detail", "reason"], "") : raw.trim().slice(0, 240);
+  throw new Error(detail || `${path} returned ${response.status}`);
 }
 
-async function postJson(path, body) {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: await requestHeaders({ "Content-Type": "application/json" }),
-    body: body == null ? undefined : JSON.stringify(body),
-  });
-  if (!response.ok) throw await responseError(response, path);
-  const textBody = await response.text();
-  return textBody ? JSON.parse(textBody) : null;
-}
-
-async function deleteJson(path, body) {
-  const response = await fetch(path, {
-    method: "DELETE",
-    headers: await requestHeaders({ "Content-Type": "application/json" }),
-    body: body == null ? undefined : JSON.stringify(body),
-  });
-  if (!response.ok) throw await responseError(response, path);
-  const textBody = await response.text();
-  return textBody ? JSON.parse(textBody) : null;
-}
+function getJson(path) { return controlJson(path, "GET"); }
+function postJson(path, body) { return controlJson(path, "POST", body); }
+function deleteJson(path, body) { return controlJson(path, "DELETE", body); }
 
 async function safeGetJson(path) {
   try {

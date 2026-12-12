@@ -7,10 +7,10 @@ function connectionState(row, provider, runtime = readinessState) {
   const saved = Boolean(provider);
   const enabled = saved && provider.enabled !== false;
   const selected = saved && binding.currentProviderId === id;
-  const wired = selected && binding.bound === true && binding.bindingState === "bound";
+  const wired = selected && binding.bound === true && binding.bindingState === "bound" && binding.takeoverEnabled !== false;
   const tested = test?.networkRequestPerformed === true && test?.success === true;
   const running = runtime.healthOk === true && runtime.proxyRunning === true;
-  const ready = !row.warning && wired && enabled && tested && running;
+  const ready = !row.warning && binding.installed === true && binding.bindingMode !== "manual" && wired && enabled && running;
   let label = "Not connected";
   let tone = "warn";
   if (row.warning) { label = "Connection unavailable"; tone = "bad"; }
@@ -18,12 +18,10 @@ function connectionState(row, provider, runtime = readinessState) {
   else if (binding.bindingMode === "manual") label = "Manual setup";
   else if (!saved) label = "Add a provider";
   else if (!enabled) label = "Provider paused";
-  else if (binding.bindingState === "stale") { label = "Needs repair"; tone = "bad"; }
+  else if (binding.bindingState === "stale" || (binding.bound && !wired)) { label = "Needs repair"; tone = "bad"; }
   else if (!wired) label = "Not connected";
   else if (!running) label = "Routing stopped";
-  else if (test && !tested) { label = "Provider test failed"; tone = "bad"; }
-  else if (!tested) label = "Test provider";
-  else { label = "Connected and verified"; tone = "good"; }
+  else { label = "Connected"; tone = "good"; }
   return {saved, enabled, selected, wired, tested, running, ready, label, tone, test};
 }
 
@@ -35,7 +33,8 @@ function primaryConnection() {
 }
 
 function configuredConnectionProvider(row) {
-  return row.providers.find(p => (p.id || p.providerId) === row.binding.currentProviderId)
+  return row.providers.find(p => (p.builtIn !== true || row.binding.bound) &&
+    (p.id || p.providerId) === row.binding.currentProviderId)
     || row.providers.find(p => p.builtIn !== true && p.enabled !== false)
     || row.providers.find(p => p.builtIn !== true);
 }

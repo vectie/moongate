@@ -33,6 +33,17 @@ fn moongate_rabbita_goal_compass() -> @html.Html {
           "MoonGate is checking the local gateway before choosing the next safe action.",
         ),
       ]),
+      @html.div(
+        id="route-activity",
+        class="route-activity",
+        moongate_rabbita_empty(),
+      ),
+      @html.div(
+        id="route-inspection",
+        class="detail-grid",
+        hidden=true,
+        moongate_rabbita_empty(),
+      ),
       @html.details(class="goal-progress", [
         @html.summary("Readiness"),
         @html.ol(class="goal-steps", [

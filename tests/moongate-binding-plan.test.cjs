@@ -10,7 +10,7 @@ function harness() {
  const panel=element(); nodes.set('binding-change-plan',panel);
  const calls=[]; const rows=[fixture('a'),fixture('b')];
  const context=vm.createContext({escapeHtml: x=>String(x), uiLabel:x=>x, document:{createElement:element,querySelector:()=>null}, $:id=>nodes.get(id), firstString:(x,keys,f='')=>keys.map(k=>x?.[k]).find(v=>typeof v==='string')||f,
- rows,calls, selected:'new', showError:e=>{throw e}, endpoints:{appBinding:'/bindings'},
+ refresh:async()=>{},rows,calls, selected:'new', showError:e=>{throw e}, endpoints:{appBinding:'/bindings'},
  read:async app=>structuredClone(rows.find(r=>r.app.id===app.id)),
  write:async (_,p)=>{calls.push(p); rows.find(r=>r.app.id===p.appType).binding.currentProviderId=p.providerId;},
  });
@@ -35,6 +35,37 @@ test('UI offers staging and plan buttons invoke real controller',async()=>{const
 
 test('legacy direct actions cannot bypass uncertain state for the same app',async()=>{const h=harness();h.run("stageBindingChange('a')");h.context.write=async()=>{throw Error('lost')};await h.run('applyBindingPlan()');await assert.rejects(h.run("bindApp('a')"),/Reconcile/);await assert.rejects(h.run("unbindApp('a')"),/Reconcile/);assert.equal(h.state()[0].status,'uncertain')});
 
+test('manual checks and saved credentials are separate from active wiring',()=>{
+ const h=harness();
+ h.run(fs.readFileSync(path.join(process.env.MOONGATE_TEST_ROOT || path.resolve(__dirname,'..'),'public/assets/moongate-connections.js'),'utf8'));
+ h.run("const readinessState={healthOk:true,proxyRunning:true};const savedProviderTestResult=()=>null");
+ const row=h.rows[0];
+ row.providers=[{id:'old',builtIn:true}];
+ row.binding.bound=false;
+ assert.equal(h.run("configuredConnectionProvider(rows[0])"),undefined);
+ row.providers.push({id:'new',enabled:true});
+ assert.equal(h.run("connectionState(rows[0],configuredConnectionProvider(rows[0])).label"),"Not connected");
+ row.binding.currentProviderId='new';row.binding.bound=true;
+ assert.equal(h.run("connectionState(rows[0],configuredConnectionProvider(rows[0])).label"),"Connected");
+ assert.equal(h.run("connectionState(rows[0],configuredConnectionProvider(rows[0])).tested"),false);
+ row.binding.takeoverEnabled=false;
+ assert.equal(h.run("connectionState(rows[0],configuredConnectionProvider(rows[0])).label"),"Needs repair");
+});
+test('workspace plans merge equivalent requests and reject a conflict before writing',async()=>{
+ const h=harness();
+ for (const row of h.rows) {
+   row.binding.bindingTarget='moon-workspace';
+   row.providers.push({...row.providers[0],id:'other'});
+ }
+ h.run("stageBindingChange('a');stageBindingChange('b')");
+ assert.equal(h.state().length,1);
+ assert.equal(h.state()[0].affected,'a + b');
+ h.context.selected='other';
+ assert.throws(()=>h.run("stageBindingChange('b')"),/different staged/);
+ assert.equal(h.calls.length,0);
+ await h.run('applyBindingPlan()');
+ assert.equal(h.calls.length,1);
+});
 test('shipped dashboard click handler stages from actual app row and mounts controls',()=>{
  const h=harness();h.nodes.delete('binding-change-plan');let listener;
  h.nodes.set('binding-rows',{addEventListener:(type,fn)=>{if(type==='click')listener=fn},closest:()=>({insertAdjacentElement:(_,panel)=>h.nodes.set(panel.id,panel)})});

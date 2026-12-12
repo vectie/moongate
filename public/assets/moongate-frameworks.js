@@ -567,7 +567,7 @@ function editProvider(appType, providerId) {
     ? "Built-in providers cannot be deleted"
     : "Delete this configured provider";
   setProviderTestResult(savedProviderTestResult(provider, appType, providerId));
-  $("provider-connect-app").disabled = !savedProviderTestResult(provider, appType, providerId)?.success;
+  $("provider-connect-app").disabled = provider.enabled === false;
   renderModelSuggestions(builtinProviderTemplates.filter(row => row.provider.providerType === provider.providerType && row.provider.baseUrl === provider.baseUrl).map(row => row.provider.modelMapping?.defaultModel));
   setProviderStatus(`Editing ${providerId}${provider.builtIn === true ? " (built-in provider)" : ""}`);
   renderProviderTemplates();
@@ -741,7 +741,7 @@ async function testProviderFromForm() {
       providerTestResults.set(providerRouteKey(appType, providerId), { config, credential, result });
     }
     setProviderTestResult(result);
-    $("provider-connect-app").disabled = unsaved || result.success !== true || result.networkRequestPerformed !== true;
+    $("provider-connect-app").disabled = unsaved || provider?.enabled === false;
     if (provider) {
       await loadFrameworks();
       if (!isCurrent()) return;

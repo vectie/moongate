@@ -62,6 +62,25 @@ function parseCsv(csv) {
   return rows;
 }
 
+test("request diagnosis uses only route evidence and never claims subscription or missing spend", () => {
+  const h = harness();
+  const row = {requestId:"r", statusCode:200, errorMessage:"upstream_error", providerName:"<local>",
+    totalCostUsd:"0", requestModel:"asked", model:"reported", isStreaming:true,
+    route:{workload:"tools", access:"oauth", format:"openai_responses", requestedEffort:"none",
+      sentEffort:"high", explicitModel:true, defaultModel:"default", sentModel:"forwarded", reportedModel:"reported",
+      usageReported:true, pricingKnown:true, outcome:"upstream_error", firstEventMs:2, raw:"DO-NOT-DISPLAY"}};
+  const markup = h.run("requestDetailMarkup(" + JSON.stringify(row) + ")");
+  for (const value of ["Upstream failed","none → high","asked","forwarded","reported","2 ms","&lt;local&gt;"]) assert.ok(markup.includes(value));
+  assert.doesNotMatch(markup,/DO-NOT-DISPLAY|<local>|upstream_error/);
+  for (const access of ["acp","oauth","api"]) {
+    row.route.access=access;
+    row.route.usageReported=access!=="api";
+    assert.equal(h.run("requestEstimate(" + JSON.stringify(row) + ")"),"Unavailable");
+  }
+  assert.equal(h.run("requestResult({statusCode:200})"),"Outcome unknown");
+  assert.equal(h.run("requestResult({statusCode:200,route:{outcome:'tool_call'}})"),"Tool call returned");
+});
+
 test("ordinary requests do not initialize investigation tools until opened", async () => {
   const h = harness(async () => page([]), "http://fixture.invalid", {}, false);
   await h.run("loadRequestExplorer()");

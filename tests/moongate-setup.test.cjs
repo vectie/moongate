@@ -30,7 +30,7 @@ function element() {
       toggle: (name, on) => on ? classes.add(name) : classes.delete(name),
       contains: (name) => classes.has(name),
     },
-    setAttribute() {},
+    setAttribute() {}, closest: () => null, options: [],
     appendChild(child) { this.children.push(child); },
     set innerHTML(value) { this.markup = value; this.children = []; },
     get innerHTML() { return this.markup || ""; },
@@ -198,6 +198,28 @@ test("bootstrap outage recovers on retry, shares inflight work, and caches succe
     if (url !== "/control/bootstrap") assert.equal(options.headers["X-MoonGate-Control-Token"], "dummy-control-token");
   }
   assert.equal(paths.find(([url]) => url === "/dummy/two")[1].headers["Content-Type"], "application/json");
+});
+
+test("a replaced gateway refreshes concurrent reads once but never replays writes or upstream 401", async () => {
+  let tokens=0, writes=0, upstream=0;
+  const denied = () => response({error:{code:"moongate_control_auth_required"}},401);
+  const h = harness(async (url, options) => {
+    if (url === "/control/bootstrap") return response({token:"fixture-" + ++tokens});
+    if (options.method !== "GET") { writes++; return denied(); }
+    if (url === "/upstream") { upstream++; return response({error:"upstream"},401); }
+    if (url === "/denied" || options.headers["X-MoonGate-Control-Token"] === "fixture-1") return denied();
+    return response({ok:true});
+  });
+  await Promise.all([h.run('getJson("/one")'),h.run('getJson("/two")')]);
+  assert.equal(tokens,2);
+  await assert.rejects(h.run('getJson("/upstream")'), /upstream/);
+  assert.equal(upstream,1);
+  assert.equal(tokens,2);
+  await assert.rejects(h.run('postJson("/save",{})'),/401/);
+  await assert.rejects(h.run('deleteJson("/delete",{})'),/401/);
+  assert.equal(writes,2);
+  await assert.rejects(h.run('getJson("/denied")'),/401/);
+  assert.equal(tokens,5);
 });
 
 test("bootstrap denials stay visible without request bypass or automatic retry", async () => {

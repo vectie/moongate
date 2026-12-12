@@ -143,6 +143,62 @@ async test "MoonClaw binding owns only the moongate provider entry" {
 }
 
 ///|
+async test "shared binding readback distinguishes drift and interrupted takeover" {
+  @fsx.with_temporary_directory("gate-binding-XXXXXX", dir => {
+    let root = @fs.realpath(dir)
+    let old = @os.getenv("MOONSUITE_WORKSPACE_ROOT") catch { _ => None }
+    defer moon_wbtest_restore_env("MOONSUITE_WORKSPACE_ROOT", old)
+    @os.setenv("MOONSUITE_WORKSPACE_ROOT", root, overwrite=true)
+    let service = moon_binding_moondesk_service_path(root)
+    @fsx.make_directory(@pathx.dirname(service), recursive=true, exists_ok=true)
+    @fsx.write_to_file(
+      service,
+      "{\"kind\":\"moondesk-moonclaw-service.v1\",\"version\":\"fixture\"}",
+      create=0o600,
+    )
+    let proxy = Gateway::new(port=0).proxy
+    proxy.provider_router.upsert_provider(
+      ProviderRouteTarget::new(
+        app_type="openclaw",
+        provider_id="local",
+        provider_name="local",
+        model_mapping=Some(ModelMapping::new(default_model=Some("model"))),
+      ),
+    )
+    proxy.provider_router.set_current_provider("openclaw", "local")
+    assert_true(
+      moon_binding_write_moondesk_provider(root, "127.0.0.1", 15123, "model")
+      is Ok(_),
+    )
+    assert_true(
+      proxy.app_binding_status_json("moondesk", "127.0.0.1", 15123)
+      is {
+        "bindingState": "stale",
+        "serviceConfigured": true,
+        "takeoverEnabled": false,
+        ..
+      },
+    )
+    proxy.proxy_takeover_enabled.set("openclaw", true)
+    for app in ["moondesk", "moonclaw"] {
+      assert_true(
+        proxy.app_binding_status_json(app, "127.0.0.1", 15123)
+        is { "bound": true, "bindingTarget": "moon-workspace", .. },
+      )
+      assert_true(
+        proxy.app_binding_status_json(app, "127.0.0.1", 15124)
+        is {
+          "bindingState": "stale",
+          "configuredUrl": "http://127.0.0.1:15123/openclaw/v1",
+          "expectedUrl": "http://127.0.0.1:15124/openclaw/v1",
+          ..
+        },
+      )
+    }
+  })
+}
+
+///|
 test "Codex detection checks app bundles and persistent state without NVM scanning" {
   let home = "/Users/example"
   let apps = "/Applications"

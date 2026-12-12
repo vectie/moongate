@@ -203,6 +203,66 @@ function requestMeasure(value, unit = "") {
   return `${String(value)}${unit}${Number(value) === 0 ? " (zero or unavailable)" : ""}`;
 }
 
+function requestResult(row) {
+  const outcome = row.route?.outcome || row.outcome;
+  const results = {completed: "Completed", tool_call: "Tool call returned", incomplete: "Incomplete output",
+    upstream_error: "Upstream failed", cancelled: "Cancelled by client", missing_terminal: "Stream ended early"};
+  return uiLabel(results[outcome] || (row.statusCode >= 400 || row.errorMessage ? "Failed" : "Outcome unknown"));
+}
+
+function requestScenario(row) {
+  const workloads = {chat: "Chat", tools: "With tools", tool_result: "Tool result sent"};
+  return [uiLabel(workloads[row.workload] || "Unknown"), uiLabel(row.streaming ? "Streaming" : "Non-streaming")].join(" · ");
+}
+
+function requestAdvice(row) {
+  if (row.statusCode === 429) return "Check quota and rate limits before retrying.";
+  if ([401, 403].includes(row.statusCode)) return "Check the provider credentials and model access.";
+  if (row.route?.selectionError || row.stage === "routing") return "Check the selected provider and fallback queue.";
+  if ((row.outcome || row.route?.outcome) === "incomplete") return "Check the output limit and model restrictions.";
+  if ((row.outcome || row.route?.outcome) === "missing_terminal") return "Check the upstream stream and any partial output before retrying.";
+  return "Check the upstream status before retrying.";
+}
+
+function requestEstimate(row) {
+  if (row.route && (row.route.usageReported !== true || row.route.access !== "api" ||
+      (!row.route.pricingKnown && !(Number(row.totalCostUsd) > 0)))) return "Unavailable";
+  return requestMeasure(row.totalCostUsd);
+}
+
+// On-screen evidence only. Keep saved comparisons and exports on their stable allowlist.
+function requestRouteFields(row) {
+  const trace = row.route;
+  if (!trace) return [];
+  const fields = [["Model outcome", requestResult(row)]];
+  const add = (label, value) => fields.push([label, requestValue(value)]);
+  if ((row.errorMessage || row.statusCode >= 400) && trace.outcome !== "cancelled") add("Next step", uiLabel(requestAdvice(row)));
+  add("Scenario", requestScenario({workload: trace.workload, streaming: row.isStreaming}));
+  add("Access", ({api:"API", oauth:"OAuth", acp:"ACP"})[trace.access]);
+  const reasons = {selected: "Selected provider", policy: "Routing policy active", queue: "Fallback queue active", failover: "Switched provider"};
+  if (trace.reason) add("Routing", uiLabel(reasons[trace.reason] || "Unknown"));
+  if (trace.selectionError) add("Selection error", trace.selectionError);
+  if (trace.blockedFallback) add("Blocked billing change", trace.blockedFallback);
+  if (trace.selectedProvider && trace.selectedProvider !== row.providerId) add("Selected provider", trace.selectedProvider);
+  if (Array.isArray(trace.attempts)) for (const attempt of trace.attempts) {
+    add("Previous attempt", [attempt.providerId, attempt.access, attempt.model, attempt.status].filter(Boolean).join(" · "));
+  }
+  add("Default model", trace.defaultModel);
+  add("Requested model", trace.explicitModel ? row.requestModel : uiLabel("Default"));
+  add("Forwarded model", trace.sentModel);
+  add("Reported model", trace.reportedModel);
+  if (trace.format) add("Protocol", trace.format);
+  if (trace.requestedEffort || trace.sentEffort) {
+    const effort = [trace.requestedEffort, trace.sentEffort].map(v => v || uiLabel("Not specified"));
+    add(effort[0] === effort[1] ? "Reasoning effort" : "Routing override", effort[0] === effort[1] ? effort[0] : effort.join(" → "));
+  }
+  if (row.isStreaming) {
+    add("First event", trace.firstEventMs == null ? null : trace.firstEventMs + " ms");
+    add("First output", row.firstTokenMs == null ? null : row.firstTokenMs + " ms");
+  }
+  return fields;
+}
+
 // Explicit allowlist shared by detail rendering, CSV and the readable report.
 // Never serialize the response object: it may contain raw errors or future secrets.
 function requestSafeFields(row) {
@@ -216,11 +276,11 @@ function requestSafeFields(row) {
     ["Request model", requestValue(row.requestModel)],
     ["Pricing model", requestValue(row.pricingModel)],
     ["HTTP status", requestValue(row.statusCode)],
-    ["Estimated cost USD", requestMeasure(row.totalCostUsd)],
-    ["Input tokens", requestValue(row.inputTokens)],
-    ["Output tokens", requestValue(row.outputTokens)],
-    ["Cache read tokens", requestValue(row.cacheReadTokens)],
-    ["Cache write tokens", requestValue(row.cacheCreationTokens)],
+    ["Estimated cost USD", requestEstimate(row)],
+    ["Input tokens", requestValue(row.route && !row.route.usageReported ? null : row.inputTokens)],
+    ["Output tokens", requestValue(row.route && !row.route.usageReported ? null : row.outputTokens)],
+    ["Cache read tokens", requestValue(row.route && !row.route.usageReported ? null : row.cacheReadTokens)],
+    ["Cache write tokens", requestValue(row.route && !row.route.usageReported ? null : row.cacheCreationTokens)],
     ["Latency ms", requestMeasure(row.latencyMs)],
     ["First token ms", requestMeasure(row.firstTokenMs)],
     ["Duration ms", requestMeasure(row.durationMs)],
@@ -229,12 +289,24 @@ function requestSafeFields(row) {
   ];
 }
 
+function requestDetailMarkup(detail, message) {
+  const fields = detail ? requestSafeFields(detail) : [["Status", message]];
+  const render = entries => entries.map(([label, value]) =>
+    `<div><span>${escapeHtml(uiLabel(label))}</span><strong>${escapeHtml(value === "Unavailable" ? uiLabel(value) : value)}</strong></div>`
+  ).join("");
+  if (!detail?.route) return render(fields);
+  const primary = new Set(["Provider", "HTTP status", "Duration ms", "Estimated cost USD"]);
+  const omit = new Set(["Model", "Request model", "First token ms", "Latency ms", "Streaming"]);
+  const metadata = fields.filter(([label]) => !primary.has(label) && !omit.has(label));
+  return render([...requestRouteFields(detail), ...fields.filter(([label]) => primary.has(label))]) +
+    `<details><summary>${escapeHtml(uiLabel("Request metadata"))}</summary><div class="detail-grid">${render(metadata)}</div></details>`;
+}
+
 function renderRequestDetail(detail, message = "No request selected") {
   if ($("request-detail-panel")) $("request-detail-panel").hidden = !detail && message === "No request selected";
   text("request-detail-id", requestSelectedId || "No selection");
   const target = $("request-detail");
-  if (target) target.innerHTML = (detail ? requestSafeFields(detail) : [["Status", message]])
-    .map(([label, value]) => `<div><span>${escapeHtml(uiLabel(label))}</span><strong>${escapeHtml(value)}</strong></div>`).join("");
+  if (target) target.innerHTML = requestDetailMarkup(detail, message);
 }
 
 function updateRequestControls() {
@@ -269,8 +341,8 @@ function renderLogs(data) {
     const div = document.createElement("div");
     div.className = "log-item";
     div.innerHTML = `<strong>${escapeHtml(requestValue(row.providerName))} · ${escapeHtml(requestValue(row.model))}</strong>
-      <small>${escapeHtml([requestTime(row.createdAt), requestValue(row.appType), requestValue(row.providerName), requestValue(row.model), `HTTP ${requestValue(row.statusCode)}`].join(" | "))}</small>
-      <small>${escapeHtml(`Estimated USD ${requestMeasure(row.totalCostUsd)} | Latency ${requestMeasure(row.latencyMs, " ms")}`)}</small>
+      <small>${escapeHtml([requestTime(row.createdAt), requestValue(row.appType), "HTTP " + requestValue(row.statusCode), requestResult(row)].join(" · "))}</small>
+      <small>${escapeHtml([uiLabel("Estimated cost USD") + ": " + uiLabel(requestEstimate(row)), uiLabel("Duration ms") + ": " + uiLabel(requestValue(row.durationMs ?? row.latencyMs))].join(" · "))}</small>
       <button type="button" data-request-id="${escapeHtml(row.requestId)}">${escapeHtml(uiLabel("Details"))}</button>`;
     target.appendChild(div);
   }

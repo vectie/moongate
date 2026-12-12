@@ -34,6 +34,12 @@ pub async fn Gateway::start(self : Gateway) -> Unit {
   } catch {
     err => self.logger.warn("Failed to write Moon suite status: \{err}")
   }
+  self.serve_routes(server)
+}
+
+///|
+async fn Gateway::serve_routes(self : Gateway, server : @httpx.Server) -> Unit {
+  let bound_port = server.port()
   let router = @httpx.Router::new()
   let file_server = @httpx.FileServer::new("public")
   self.proxy.register_inference_routes(

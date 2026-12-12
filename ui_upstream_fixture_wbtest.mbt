@@ -9,6 +9,29 @@ async test "loopback upstream for provider editor qualification" {
       () => {
         server.serve((r, w) => {
           w.header().set("Content-Type", "application/json")
+          let input = r.body.read_all().text()
+          if input.contains("\"stream\":true") {
+            w.header().set("Content-Type", "text/event-stream")
+            w.write(
+              "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n",
+            )
+            w.flush()
+            @async.sleep(35)
+            if input.contains("fixture-error") {
+              w.write("data: {\"error\":{\"code\":\"RuntimeUnavailable\"}}\n\n")
+            } else {
+              w.write(
+                "data: {\"model\":\"fixture-reported\",\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\n",
+              )
+              w.flush()
+              @async.sleep(75)
+              w.write(
+                "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+              )
+            }
+            w.flush()
+            return
+          }
           let body = if r.path.has_suffix("/models") {
             "{\"data\":[{\"id\":\"fixture-free:free\"},{\"id\":\"fixture-second\"}]}"
           } else if r.path.has_prefix("/invalid") {
@@ -23,6 +46,50 @@ async test "loopback upstream for provider editor qualification" {
       no_wait=true,
       allow_failure=true,
     )
-    @async.sleep(600_000)
+    if @env.get_env_var("MOONGATE_UI_FIXTURE") == Some("1") {
+      @fsx.with_temporary_directory("gate-ui-XXXXXX", async fn(tmp) {
+        let root = @fs.realpath(tmp)
+        let old = @os.getenv("MOONSUITE_WORKSPACE_ROOT") catch { _ => None }
+        defer moon_wbtest_restore_env("MOONSUITE_WORKSPACE_ROOT", old)
+        @os.setenv("MOONSUITE_WORKSPACE_ROOT", root, overwrite=true)
+        let desk = moon_binding_moondesk_service_path(root)
+        @fsx.make_directory(
+          @pathx.dirname(desk),
+          recursive=true,
+          exists_ok=true,
+        )
+        @fsx.write_to_file(
+          desk,
+          "{\"kind\":\"moondesk-moonclaw-service.v1\",\"version\":\"fixture\"}",
+          create=0o600,
+        )
+        let gateway = Gateway::new(port=15733)
+        let listener = @httpx.Server::new("127.0.0.1", 15733)
+        defer listener.close()
+        gateway.control.initialize()
+        gateway.usage.stats.enable_persistent_store()
+        for name in ["Lunar", "Solar"] {
+          gateway.proxy.provider_router.upsert_provider(
+            ProviderRouteTarget::new(
+              app_type="openclaw",
+              provider_id=name,
+              provider_name=name,
+              api_format=Some("openai_chat"),
+              base_url=Some("http://127.0.0.1:15734/v1"),
+              api_key=Some("fixture-only"),
+              model_mapping=Some(
+                ModelMapping::new(default_model=Some("fixture-free:free")),
+              ),
+            ),
+          )
+        }
+        @async.with_task_group(servers => {
+          servers.spawn_bg(() => gateway.serve_routes(listener), no_wait=true)
+          @async.sleep(1800000)
+        })
+      })
+    } else {
+      @async.sleep(600_000)
+    }
   })
 }
