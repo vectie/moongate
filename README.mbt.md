@@ -1,5 +1,7 @@
 # MoonGate
 
+[中文文档](README_CN.md)
+
 > **Platform/application · feature-testing alpha.** Read the
 > [product contract](docs/PRODUCT_CONTRACT.md) for provider prerequisites,
 > security, capability status and release gates.
