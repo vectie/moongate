@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vectie/moongate-browser/operations"
+
+// Values
+
+// Errors
+type InputError
+
+// Types and methods
+type Allocation
+
+type Draft
+
+type Override
+
+type PolicyState
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,26 @@
+[
+  {"source": "First token p95: {time}", "target": "首字延迟 p95：{time}"},
+  {"source": "Failovers: {n}", "target": "故障切换：{n}"},
+  {"source": "Recent request window: {configured} configured quotas, {exceeded} exceeded.", "target": "近期请求：已配置 {configured} 项额度，{exceeded} 项超限。"},
+  {"source": "Recent request window: 1 configured quota, {exceeded} exceeded.", "target": "近期请求：已配置 1 项额度，{exceeded} 项超限。"},
+  {"source": "Match {i} of {count} · source message {n}", "target": "第 {i}/{count} 条匹配 · 原消息 {n}"},
+  {"source": "{file} · {format} · {n} readable messages. {skipped} metadata or unsupported records omitted. Text and tool summaries only; original files are unchanged.", "target": "{file} · {format} · {n} 条消息，跳过 {skipped} 条元数据或无法识别的记录。仅显示文本和工具摘要。"},
+  {"source": "{n} of {total} messages match. {visible} shown with nearby context. Downloads include only matching messages, in source order; nearby context outside the filter is excluded.", "target": "共 {total} 条，匹配 {n} 条，含上下文显示 {visible} 条。仅按原顺序下载匹配消息。"},
+  {"source": "{n} of {total} messages match. {visible} shown. Downloads include only matching messages, in source order; nearby context outside the filter is excluded.", "target": "共 {total} 条，匹配 {n} 条，显示 {visible} 条。仅按原顺序下载匹配消息。"},
+  {"source": "Provider for {app}", "target": "{app} 的账户"},
+  {"source": "{count} provider", "target": "{count} 个账户"},
+  {"source": "{count} providers", "target": "{count} 个账户"},
+  {"source": "Created {id}", "target": "已创建 {id}"},
+  {"source": "Updated {id}", "target": "已更新 {id}"},
+  {"source": "Editing {id}", "target": "正在编辑 {id}"},
+  {"source": "Deleted {id}", "target": "已删除 {id}"},
+  {"source": "{count} model IDs found. Choose one, then Save Provider. Discovery does not prove model availability or change the active route.", "target": "已找到 {count} 个模型。选择后保存，再测试连接。"},
+  {
+    "source": "Updated{suffix} {time}",
+    "target": "更新于{suffix} {time}"
+  },
+  {
+    "source": "{count} framework warnings",
+    "target": "{count} 个框架警告"
+  }
+]

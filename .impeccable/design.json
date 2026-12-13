@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T17:24:18Z",
+  "title": "Design System: MoonGate",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "displayName": "Pine",
+        "role": "primary",
+        "tonalRamp": ["oklch(15% 0.019 174)", "oklch(26% 0.038 174)", "oklch(38% 0.068 174)", "oklch(49% 0.085 174)", "oklch(61% 0.083 174)", "oklch(72% 0.062 174)", "oklch(84% 0.041 174)", "oklch(95% 0.014 174)"]
+      },
+      "accent-strong": {
+        "displayName": "Deep pine",
+        "role": "primary",
+        "tonalRamp": ["oklch(15% 0.016 174)", "oklch(26% 0.032 174)", "oklch(38% 0.057 174)", "oklch(49% 0.072 174)", "oklch(61% 0.069 174)", "oklch(72% 0.052 174)", "oklch(84% 0.034 174)", "oklch(95% 0.011 174)"]
+      },
+      "accent-soft": {
+        "displayName": "Mint wash",
+        "role": "primary",
+        "tonalRamp": ["oklch(15% 0.005 171)", "oklch(26% 0.010 171)", "oklch(38% 0.017 171)", "oklch(49% 0.021 171)", "oklch(61% 0.021 171)", "oklch(72% 0.015 171)", "oklch(84% 0.010 171)", "oklch(95% 0.003 171)"]
+      },
+      "sidebar": {
+        "displayName": "Rail pine",
+        "role": "primary",
+        "tonalRamp": ["oklch(15% 0.011 179)", "oklch(26% 0.023 179)", "oklch(38% 0.040 179)", "oklch(49% 0.050 179)", "oklch(61% 0.049 179)", "oklch(72% 0.037 179)", "oklch(84% 0.024 179)", "oklch(95% 0.008 179)"]
+      },
+      "rail-selected": {
+        "displayName": "Rail selection",
+        "role": "primary",
+        "tonalRamp": ["oklch(15% 0.014 175)", "oklch(26% 0.028 175)", "oklch(38% 0.050 175)", "oklch(49% 0.062 175)", "oklch(61% 0.060 175)", "oklch(72% 0.045 175)", "oklch(84% 0.030 175)", "oklch(95% 0.010 175)"]
+      },
+      "rail-label": {
+        "displayName": "Rail lettering",
+        "role": "neutral",
+        "tonalRamp": ["oklch(15% 0.008 171)", "oklch(26% 0.016 171)", "oklch(38% 0.028 171)", "oklch(49% 0.035 171)", "oklch(61% 0.034 171)", "oklch(72% 0.026 171)", "oklch(84% 0.017 171)", "oklch(95% 0.006 171)"]
+      },
+      "good": {
+        "displayName": "Ready green",
+        "role": "secondary",
+        "tonalRamp": ["oklch(15% 0.019 171)", "oklch(26% 0.038 171)", "oklch(38% 0.067 171)", "oklch(49% 0.084 171)", "oklch(61% 0.082 171)", "oklch(72% 0.061 171)", "oklch(84% 0.040 171)", "oklch(95% 0.013 171)"]
+      },
+      "warn": {
+        "displayName": "Amber",
+        "role": "secondary",
+        "tonalRamp": ["oklch(15% 0.025 62)", "oklch(26% 0.051 62)", "oklch(38% 0.090 62)", "oklch(49% 0.113 62)", "oklch(61% 0.109 62)", "oklch(72% 0.082 62)", "oklch(84% 0.054 62)", "oklch(95% 0.018 62)"]
+      },
+      "bad": {
+        "displayName": "Error red",
+        "role": "secondary",
+        "tonalRamp": ["oklch(15% 0.031 28)", "oklch(26% 0.064 28)", "oklch(38% 0.114 28)", "oklch(49% 0.142 28)", "oklch(61% 0.138 28)", "oklch(72% 0.104 28)", "oklch(84% 0.068 28)", "oklch(95% 0.023 28)"]
+      },
+      "bg": {
+        "displayName": "Green mist",
+        "role": "neutral",
+        "tonalRamp": ["oklch(15% 0.001 165)", "oklch(26% 0.002 165)", "oklch(38% 0.004 165)", "oklch(49% 0.005 165)", "oklch(61% 0.005 165)", "oklch(72% 0.004 165)", "oklch(84% 0.002 165)", "oklch(95% 0.001 165)"]
+      },
+      "panel": {
+        "displayName": "Paper white",
+        "role": "neutral",
+        "tonalRamp": ["oklch(15% 0.000 0)", "oklch(26% 0.000 0)", "oklch(38% 0.000 0)", "oklch(49% 0.000 0)", "oklch(61% 0.000 0)", "oklch(72% 0.000 0)", "oklch(84% 0.000 0)", "oklch(95% 0.000 0)"]
+      },
+      "panel-3": {
+        "displayName": "Row hover",
+        "role": "neutral",
+        "tonalRamp": ["oklch(15% 0.003 170)", "oklch(26% 0.005 170)", "oklch(38% 0.009 170)", "oklch(49% 0.012 170)", "oklch(61% 0.011 170)", "oklch(72% 0.009 170)", "oklch(84% 0.006 170)", "oklch(95% 0.002 170)"]
+      },
+      "line": {
+        "displayName": "Divider",
+        "role": "neutral",
+        "tonalRamp": ["oklch(15% 0.003 165)", "oklch(26% 0.007 165)", "oklch(38% 0.012 165)", "oklch(49% 0.015 165)", "oklch(61% 0.015 165)", "oklch(72% 0.011 165)", "oklch(84% 0.007 165)", "oklch(95% 0.002 165)"]
+      },
+      "line-strong": {
+        "displayName": "Control stroke",
+        "role": "neutral",
+        "tonalRamp": ["oklch(15% 0.006 167)", "oklch(26% 0.012 167)", "oklch(38% 0.022 167)", "oklch(49% 0.028 167)", "oklch(61% 0.027 167)", "oklch(72% 0.020 167)", "oklch(84% 0.013 167)", "oklch(95% 0.004 167)"]
+      },
+      "text": {
+        "displayName": "Pine ink",
+        "role": "neutral",
+        "tonalRamp": ["oklch(15% 0.008 179)", "oklch(26% 0.017 179)", "oklch(38% 0.030 179)", "oklch(49% 0.038 179)", "oklch(61% 0.037 179)", "oklch(72% 0.028 179)", "oklch(84% 0.018 179)", "oklch(95% 0.006 179)"]
+      },
+      "text-2": {
+        "displayName": "Secondary ink",
+        "role": "neutral",
+        "tonalRamp": ["oklch(15% 0.009 172)", "oklch(26% 0.018 172)", "oklch(38% 0.031 172)", "oklch(49% 0.039 172)", "oklch(61% 0.038 172)", "oklch(72% 0.029 172)", "oklch(84% 0.019 172)", "oklch(95% 0.006 172)"]
+      },
+      "text-3": {
+        "displayName": "Quiet ink",
+        "role": "neutral",
+        "tonalRamp": ["oklch(15% 0.007 172)", "oklch(26% 0.015 172)", "oklch(38% 0.027 172)", "oklch(49% 0.034 172)", "oklch(61% 0.033 172)", "oklch(72% 0.025 172)", "oklch(84% 0.016 172)", "oklch(95% 0.005 172)"]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Page title",
+        "purpose": "One title per destination."
+      },
+      "title": {
+        "displayName": "Editor title",
+        "purpose": "Name the active editing task."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "App names, editor fields and running text."
+      },
+      "label": {
+        "displayName": "Action",
+        "purpose": "Buttons and compact actions."
+      },
+      "meta": {
+        "displayName": "Metadata",
+        "purpose": "Dispatch labels, status and hints."
+      },
+      "metric": {
+        "displayName": "Metric",
+        "purpose": "Numeric usage totals."
+      }
+    },
+    "shadows": [
+      {
+        "name": "error-banner",
+        "value": "0 14px 36px rgba(0, 0, 0, 0.48)",
+        "purpose": "Lift the fixed error above transient feedback."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control",
+        "value": "140ms ease",
+        "purpose": "Button and navigation color changes."
+      },
+      {
+        "name": "table",
+        "value": "120ms ease",
+        "purpose": "Row hover."
+      },
+      {
+        "name": "toast",
+        "value": "160ms ease",
+        "purpose": "Opacity and vertical movement."
+      },
+      {
+        "name": "trace-route",
+        "value": "240ms cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Trace the checked branch. Disable for reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-rail",
+        "value": "1100px"
+      },
+      {
+        "name": "top-navigation",
+        "value": "760px"
+      },
+      {
+        "name": "provider-table-container",
+        "value": "600px"
+      },
+      {
+        "name": "switch-editor-container",
+        "value": "550px"
+      },
+      {
+        "name": "provider-form-container",
+        "value": "480px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Apply the selected change.",
+      "html": "<button type=\"button\" class=\"ds-primary\">Use first</button>",
+      "css": ".ds-primary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:7px 12px;font:500 13px/1.15 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif);border-radius:var(--radius-control,6px);cursor:pointer;background:var(--accent,#176f5c);color:#fff;border:1px solid var(--line,#d9e5df);transition:border-color 140ms ease,background 140ms ease,color 140ms ease} .ds-primary:hover{background:var(--accent-strong,#0d5546)} .ds-primary:focus-visible{outline:2px solid var(--accent,#176f5c);outline-offset:2px} .ds-primary:disabled{opacity:.5;cursor:default} @media(min-width:761px) and (pointer:fine){.ds-primary{min-height:var(--control-height,32px)}} @media(prefers-reduced-motion:reduce){.ds-primary{transition:none}}"
+    },
+    {
+      "name": "Secondary action",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Leave the draft without applying it.",
+      "html": "<button type=\"button\" class=\"ds-secondary\">Cancel</button>",
+      "css": ".ds-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:7px 12px;font:500 13px/1.15 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif);border-radius:var(--radius-control,6px);cursor:pointer;background:transparent;color:var(--text-2,#405e54);border:1px solid var(--line-strong,#b3c9bf);transition:border-color 140ms ease,background 140ms ease,color 140ms ease} .ds-secondary:hover{background:var(--accent-soft,#dff1ea);border-color:var(--accent-soft,#dff1ea);color:var(--text,#17352f)} .ds-secondary:focus-visible{outline:2px solid var(--accent,#176f5c);outline-offset:2px} .ds-secondary:disabled{opacity:.5;cursor:default} @media(min-width:761px) and (pointer:fine){.ds-secondary{min-height:var(--control-height,32px)}} @media(prefers-reduced-motion:reduce){.ds-secondary{transition:none}}"
+    },
+    {
+      "name": "Destructive action",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Name the affected scope.",
+      "html": "<button type=\"button\" class=\"ds-danger\">Disconnect workspace</button>",
+      "css": ".ds-danger{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:7px 12px;font:500 13px/1.15 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif);border-radius:var(--radius-control,6px);cursor:pointer;background:transparent;color:var(--bad,#af332b);border:1px solid rgba(242,109,91,.36);transition:border-color 140ms ease,background 140ms ease,color 140ms ease} .ds-danger:hover{border-color:rgba(242,109,91,.66);background:rgba(242,109,91,.1)} .ds-danger:focus-visible{outline:2px solid var(--accent,#176f5c);outline-offset:2px} .ds-danger:disabled{opacity:.5;cursor:default} @media(min-width:761px) and (pointer:fine){.ds-danger{min-height:var(--control-height,32px)}} @media(prefers-reduced-motion:reduce){.ds-danger{transition:none}}"
+    },
+    {
+      "name": "Inline action",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "Open an adjacent tool.",
+      "html": "<button type=\"button\" class=\"ds-text\">Manage queue</button>",
+      "css": ".ds-text{display:inline-flex;align-items:center;justify-content:center;min-height:26px;padding:4px 0;font:500 13px/1.15 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif);border-radius:var(--radius-control,6px);cursor:pointer;background:transparent;color:var(--accent-strong,#0d5546);border:0;transition:border-color 140ms ease,background 140ms ease,color 140ms ease} .ds-text:hover{text-decoration:underline} .ds-text:focus-visible{outline:2px solid var(--accent,#176f5c);outline-offset:2px} .ds-text:disabled{opacity:.5;cursor:default} @media(min-width:761px) and (pointer:fine){.ds-text{min-height:var(--control-height,32px)}} @media(prefers-reduced-motion:reduce){.ds-text{transition:none}}"
+    },
+    {
+      "name": "Account field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "A persistent label identifies the selected account.",
+      "html": "<label class=\"ds-account\">New default account<select><option>Solar</option><option>Lunar</option></select></label>",
+      "css": ".ds-account{display:grid;gap:8px;color:var(--text-2,#405e54);font:400 13px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif)} .ds-account select{min-height:38px;border:1px solid var(--line-strong,#b3c9bf);border-radius:var(--radius-control,6px);padding:7px 9px;color:var(--text,#17352f);background:var(--panel,#fff);font:400 14px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif)} .ds-account select:focus-visible{outline:2px solid var(--accent,#176f5c);outline-offset:2px}"
+    },
+    {
+      "name": "Warning state",
+      "kind": "chip",
+      "refersTo": "state-warning",
+      "description": "A compact, non-interactive status with explicit text.",
+      "html": "<span class=\"ds-warning\">Not tested</span>",
+      "css": ".ds-warning{display:inline-flex;align-items:center;min-height:26px;padding:4px 9px;font:400 12px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif);border-radius:999px;color:var(--warn,#92540a);border:1px solid rgba(245,181,68,.24);background:rgba(245,181,68,.08)}"
+    },
+    {
+      "name": "Primary navigation",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "The five rail links with the active destination in white.",
+      "html": "<nav class=\"ds-rail\" aria-label=\"MoonGate navigation\"><a href=\"#overview\" aria-current=\"page\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" width=\"20\" height=\"20\" aria-hidden=\"true\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 13a8 8 0 1 1 16 0\"/><path d=\"m12 13 4-4\"/><path d=\"M5 18h14\"/></svg>Connections</a><a href=\"#providers\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" width=\"20\" height=\"20\" aria-hidden=\"true\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><ellipse cx=\"12\" cy=\"5\" rx=\"7\" ry=\"3\"/><path d=\"M5 5v6c0 1.7 3.1 3 7 3s7-1.3 7-3V5\"/><path d=\"M5 11v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6\"/></svg>Providers</a><a href=\"#requests\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" width=\"20\" height=\"20\" aria-hidden=\"true\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12h3l2-5 4 10 2-5h5\"/><path d=\"M4 4h16v16H4z\"/></svg>Activity</a><a href=\"#usage\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" width=\"20\" height=\"20\" aria-hidden=\"true\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 19V9M12 19V5M19 19v-7\"/><path d=\"M3 19h18\"/></svg>Usage</a><a href=\"#advanced\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" width=\"20\" height=\"20\" aria-hidden=\"true\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 18v-5m5 5V8m5 10v-9m5 9V5\"/><path d=\"M3 20h18\"/><circle cx=\"4\" cy=\"11\" r=\"1\"/><circle cx=\"9\" cy=\"6\" r=\"1\"/><circle cx=\"14\" cy=\"7\" r=\"1\"/><circle cx=\"19\" cy=\"3\" r=\"1\"/></svg>Settings</a></nav>",
+      "css": ".ds-rail{display:grid;gap:3px;padding:20px 14px 16px;width:156px;background:var(--sidebar,#103d35);font:500 14px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif)} .ds-rail a{display:flex;align-items:center;gap:10px;min-height:44px;box-sizing:border-box;border-radius:7px;padding:8px 10px;color:#c1dfd4;text-decoration:none;transition:background 140ms ease,color 140ms ease} .ds-rail svg{opacity:.78} .ds-rail a:hover{background:#275e51;color:#e4f6ef} .ds-rail [aria-current]{background:#275e51;color:#fff} .ds-rail a:is(:hover,[aria-current]) svg{opacity:1} .ds-rail a:focus-visible{outline:2px solid #abebcf;outline-offset:2px} @media(prefers-reduced-motion:reduce){.ds-rail a{transition:none}}"
+    },
+    {
+      "name": "Shared app index",
+      "kind": "custom",
+      "refersTo": "index-selected",
+      "description": "One selection targets the shared workspace while retaining each app's status.",
+      "html": "<button type=\"button\" class=\"ds-index\" aria-pressed=\"true\"><span>MoonDesk<em>Connected</em></span><span>MoonClaw<em>Connected</em></span><small>Shared configuration</small></button>",
+      "css": ".ds-index{width:min(100%,260px);display:grid;gap:12px;text-align:left;cursor:pointer;background:var(--accent-soft,#dff1ea);color:var(--accent-strong,#0d5546);font:500 14px/1.15 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif);padding:12px;border-radius:6px;border:0;transition:border-color 140ms ease,background 140ms ease,color 140ms ease} .ds-index span{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap} .ds-index em{font:450 12px/1.15 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif);color:var(--good,#106651)} .ds-index small{padding-top:9px;border-top:1px solid var(--line-strong,#b3c9bf);font-size:12px;color:var(--text-2,#405e54)} .ds-index:hover{background:var(--panel-3,#e8f2ee)} .ds-index:focus-visible{outline:2px solid var(--accent,#176f5c);outline-offset:2px;outline-offset:-2px} @media(prefers-reduced-motion:reduce){.ds-index{transition:none}}"
+    },
+    {
+      "name": "Provider panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "A single ruled heading holds the list’s main action.",
+      "html": "<article class=\"ds-panel\"><header>Saved Providers<button type=\"button\" class=\"ds-create\">New Provider</button></header><p>No matching accounts</p></article>",
+      "css": ".ds-panel{background:var(--panel,#fff);color:var(--text,#17352f);border-radius:10px;border:1px solid var(--line,#d9e5df);font:400 14px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif)} .ds-panel header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;min-height:60px;box-sizing:border-box;letter-spacing:-.01em;font-weight:500;border-bottom:1px solid var(--line,#d9e5df);padding:13px 16px} .ds-panel p{margin:14px 0;padding-inline:16px;color:var(--text-2,#405e54);font-size:12px} .ds-create{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:7px 12px;font:500 13px/1.15 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif);border-radius:var(--radius-control,6px);cursor:pointer;background:var(--accent,#176f5c);color:#fff;border:1px solid var(--line,#d9e5df);transition:border-color 140ms ease,background 140ms ease,color 140ms ease} .ds-create:hover{background:var(--accent-strong,#0d5546)} .ds-create:focus-visible{outline:2px solid var(--accent,#176f5c);outline-offset:2px} .ds-create:disabled{opacity:.5;cursor:default} @media(min-width:761px) and (pointer:fine){.ds-create{min-height:var(--control-height,32px)}} @media(prefers-reduced-motion:reduce){.ds-create{transition:none}}"
+    },
+    {
+      "name": "Route choice",
+      "kind": "custom",
+      "refersTo": "route-choice",
+      "description": "Compare two forecasts. A radio selection traces one branch without applying it.",
+      "html": "<fieldset class=\"ds-choice\"><legend>Choose what changes</legend><div><svg aria-hidden=\"true\" viewBox=\"0 0 98 100\" preserveAspectRatio=\"none\"><path d=\"M8 50 H27 C49 50 54 25 76 25 H93 M88 20 L93 25 L88 30\" /><path d=\"M8 50 H27 C49 50 54 75 76 75 H93 M88 70 L93 75 L88 80\" /><circle cx=\"7\" cy=\"50\" r=\"5\" /></svg><div><label><input type=\"radio\" name=\"ds-mode\" value=\"default\"><span><strong>Change default only</strong><br>Queue order: Solar (Subscription or plan) → Lunar (Pay per use)</span></label><label><input type=\"radio\" name=\"ds-mode\" value=\"promote\"><span><strong>Change default and use first</strong><br>Queue order: Lunar (Pay per use) → Solar (Subscription or plan)</span></label></div></div></fieldset>",
+      "css": ".ds-choice{border:0;min-width:0;margin:0;padding:0;color:var(--text,#17352f);font:400 14px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif)} .ds-choice legend{font-size:15px;font-weight:600;padding:0} .ds-choice>div{display:flex;position:relative;padding-left:calc(17% + 14px);align-items:stretch;gap:14px;margin-top:10px} .ds-choice svg{position:absolute;inset:0;width:17%;height:100%} .ds-choice path,.ds-choice circle{stroke:var(--line-strong,#b3c9bf);fill:none;stroke-width:2;vector-effect:non-scaling-stroke} .ds-choice circle{stroke:var(--accent,#176f5c);fill:var(--panel,#fff)} .ds-choice label{display:flex;align-items:center;min-height:72px;gap:10px;padding:14px 4px;color:var(--text-2,#405e54);cursor:pointer} .ds-choice label+label{border-top:1px solid var(--line,#d9e5df)} .ds-choice input{width:15px;height:15px;flex:none;accent-color:var(--accent,#176f5c)} .ds-choice input:focus-visible{outline:2px solid var(--accent,#176f5c);outline-offset:2px} .ds-choice label:has(:checked){color:var(--accent-strong,#0d5546)} .ds-choice:has([value=default]:checked) path:first-child,.ds-choice:has([value=promote]:checked) path:nth-child(2){stroke:var(--accent,#176f5c);stroke-width:3;animation:ds-trace 240ms cubic-bezier(.2,.8,.2,1)} @keyframes ds-trace{from{stroke-dasharray:0 180}to{stroke-dasharray:180 0}} @media(prefers-reduced-motion:reduce){.ds-choice svg path{animation:none!important}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Route Atlas",
+    "overview": "MoonGate sits beside a light editor. A deep pine rail holds the five destinations still while the mist-green index and white editing surface change with the selected app.\n\nFrequent switching depends on being able to look back and compare. Keep saved values in the sticky strip, draft choices in the editor and actual delivery below a rule. The short green branch follows the user's choice.",
+    "keyCharacteristics": [
+      "System type with aligned labels and values.",
+      "Flat surfaces separated by tone and fine lines.",
+      "A labeled control for each consequential choice."
+    ],
+    "rules": [
+      {
+        "name": "The Branch Rule",
+        "body": "Highlight only the chosen path. Leave both neutral until the user chooses.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep both queue outcomes and their billing sources visible before applying a change.",
+      "Do localize labels and accessible names while preserving account names, model IDs and paths."
+    ],
+    "donts": [
+      "Don't repeat status in a second set of cards.",
+      "Don't use a selected branch or a provider test as evidence of delivery."
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vectie/moongate-browser/usage_file"
+
+// Values
+pub fn install() -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

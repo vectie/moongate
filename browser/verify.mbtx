@@ -1,0 +1,192 @@
+----
+import {
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+/// Run from browser/ against built assets with an isolated browser profile.
+async fn main {
+  guard @env.args() is [_, chrome, dir] && dir.has_prefix("/") else {
+    fail("Expected CHROME_EXECUTABLE NEW_ABSOLUTE_OUTPUT")
+  }
+  @fs.mkdir(dir)
+  for
+    name in [
+      "moonsuite-i18n.js", "moongate-core.js", "moongate-suite.js", "openclaw-register.js",
+      "openclaw-register.css", "moongate-transcript.js", "moongate-operations.js",
+      "moongate-connections.js", "moongate-setup.js", "moongate-frameworks.js", "moongate-usage.js",
+      "moongate-resilience.js", "moongate-cohorts.js", "moongate.js", "moongate.css",
+      "moongate.svg",
+    ] {
+    @fs.write_file(dir + "/" + name, @fs.read_file("../public/assets/" + name))
+  }
+  @fs.write_file(
+    dir + "/smoke.js",
+    @fs.read_file("_build/js/release/build/smoke/smoke.js"),
+  )
+  @fs.write_file(
+    dir + "/mock.js",
+    @fs.read_file("_build/js/release/build/mock/mock.js"),
+  )
+  let manifest = @json.parse(@fs.read_file("../lepusa.rabbita.json").text())
+  guard manifest is Object(info) && info["rootHtml"] is String(shell) else {
+    fail("Missing Lepusa shell")
+  }
+  let dashboard = shell
+    .replace_all(old="/assets/", new="")
+    .replace(
+      old="<script src=\"moongate.js",
+      new="<script src=\"mock.js\"></script><script src=\"moongate.js",
+    )
+  guard dashboard.contains("src=\"mock.js\"") else {
+    fail("Missing fixture isolation")
+  }
+  let preamble =
+    #|<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src file: data:; script-src file:;"><body>
+  @fs.write_file(
+    dir + "/dashboard.html",
+    preamble + dashboard + "<script src=\"smoke.js\"></script></body>",
+  )
+  let setup =
+    #|<!doctype html><meta charset="utf-8"><body>
+    #|<div id="dispatch-bar" data-moongate-framework-apps='[{"id":"codex","label":"Codex"}]'
+    #| data-moongate-endpoints='{"appBinding":"bindings","providerCreate":"accounts","usageLogs":"activity"}'></div>
+    #|<div id="dispatch-panel" hidden></div><div id="connection-graph-routes"></div>
+    #|<div id="binding-rows"><div id="binding-index"></div><div id="binding-status"></div>
+    #|<div id="binding-editor"></div></div><div id="binding-change-plan"></div>
+    #|<script src="moongate-core.js"></script><script src="moongate-connections.js"></script>
+    #|<script src="moongate-setup.js"></script><script src="smoke.js"></script></body>
+  @fs.write_file(dir + "/setup.html", setup)
+  let locale =
+    #|<!doctype html><meta charset="utf-8"><body>
+    #|<div id="interface-settings"></div>
+    #|<p id="name" data-i18n-scope="content">Filter accounts</p>
+    #|<p id="title">Filter accounts</p>
+    #|<p id="page" data-i18n="requests.page" data-i18n-params='{"start":5,"end":8,"total":8,"page":2}'></p>
+    #|<input id="field" />
+    #|<script src="moonsuite-i18n.js"></script><script src="smoke.js"></script></body>
+  @fs.write_file(dir + "/locale.html", locale)
+  let suite =
+    #|<!doctype html><meta charset="utf-8"><body>
+    #|<div data-moongate-framework-apps='[{"id":"moondesk","label":"MoonDesk"},{"id":"moonbook","label":"MoonBook"}]'
+    #|  data-moongate-endpoints='{"suiteStatus":"status","suiteManifest":"manifest"}'></div>
+    #|<div id="suite-status-path"></div>
+    #|<table><tbody id="suite-app-rows"></tbody></table>
+    #|<script src="moongate-core.js"></script><script src="moongate-suite.js"></script><script src="smoke.js"></script></body>
+  @fs.write_file(dir + "/suite.html", suite)
+  let transcript =
+    #|<!doctype html><meta charset="utf-8"><body>
+    #|<form id="transcript-form" data-moongate-endpoints='{"transcriptPreview":"preview"}'>
+    #|<input id="transcript-content"><input id="transcript-file" type="file"><input id="transcript-format">
+    #|<button id="transcript-clear" type="button"></button></form>
+    #|<div id="transcript-status"></div><div id="transcript-reader-controls">
+    #|<input id="transcript-query"><select id="transcript-role"></select>
+    #|<button id="transcript-json"></button><button id="transcript-markdown"></button>
+    #|<span id="transcript-count"></span><div id="transcript-messages"></div></div>
+    #|<script src="moongate-core.js"></script><script src="moongate-transcript.js"></script><script src="smoke.js"></script></body>
+  @fs.write_file(dir + "/transcript.html", transcript)
+  let controls = @fs.read_file("../ui_rabbita_operations.mbt").text()
+  for name in ["form", "weights", "limits", "observe"] {
+    guard controls.contains("id=\"routing-policy-" + name + "\"") else {
+      fail("Missing routing policy control " + name)
+    }
+  }
+  let allocation =
+    #|<!doctype html><meta charset="utf-8"><body>
+    #|<select id="operations-app" data-moongate-endpoints='{"providerCreate":"providers","operationsMonitor":"monitor","routingPolicy":"policy","routingPolicyConfigure":"configure","routingPolicyShadow":"observe"}'>
+    #|<option value="codex">Codex</option><option value="claude">Claude</option></select>
+    #|<form id="routing-policy-form">
+    #|<input id="routing-policy-id"><input id="routing-policy-mode">
+    #|<textarea id="routing-policy-weights"></textarea><textarea id="routing-policy-limits"></textarea>
+    #|<button id="routing-policy-observe" type="button"></button><div id="routing-policy-status"></div>
+    #|</form><div id="operations-monitor-status"></div>
+    #|<script src="moongate-core.js"></script><script src="moongate-operations.js"></script><script src="smoke.js"></script></body>
+  @fs.write_file(dir + "/allocation.html", allocation)
+  let studio = @fs.read_file("../route_studio/index.html")
+    .text()
+    .replace(old="<h1>", new="<body><h1>")
+    .replace(
+      old="</html>",
+      new="<script src=\"smoke.js\"></script></body></html>",
+    )
+  @fs.write_file(dir + "/studio.html", studio)
+  let module_text = @fs.read_file("../route_studio/responses.mjs").text()
+  for
+    marker in [
+      "fetch(", "XMLHttpRequest", "localStorage", "sessionStorage", "innerHTML",
+      "</script>",
+    ] {
+    guard !module_text.contains(marker) else {
+      fail("Unexpected response explorer surface " + marker)
+    }
+  }
+  // Inline the exact compiled module in this private file fixture because
+  // Chrome does not import an adjacent file URL as an ES module.
+  let explorer = @fs.read_file("../route_studio/responses.html")
+    .text()
+    .replace(old="<h1>", new="<body><h1>")
+    .replace(
+      old="<script type=\"module\" src=\"responses.mjs\"></script>",
+      new="<script type=\"module\">" +
+        module_text +
+        "</script><script src=\"smoke.js\"></script></body>",
+    )
+  @fs.write_file(dir + "/responses.html", explorer)
+  @fs.write_file(dir + "/studio.js", @fs.read_file("../route_studio/studio.js"))
+  let html = @fs.read_file("../public/participant-register.html").text()
+  guard html.split_once("<body>") is Some((_, body)) else {
+    fail("Missing registration page")
+  }
+  let registration = "<!doctype html><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"openclaw-register.css\"><body>" +
+    body
+    .to_owned()
+    .replace_all(old="/assets/", new="")
+    .replace(old="</body>", new="<script src=\"smoke.js\"></script></body>")
+  @fs.write_file(dir + "/registration.html", registration)
+  for
+    name in [
+      "dashboard", "setup", "zh-Hans", "en-US", "registration", "suite", "transcript",
+      "allocation", "studio", "responses",
+    ] {
+    let page = if name == "zh-Hans" || name == "en-US" {
+      "locale.html?locale=" + name
+    } else {
+      name + ".html"
+    }
+    let (exit_code, output, errors) = @process.collect_output(chrome, [
+      "--headless",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-extensions",
+      "--disable-sync",
+      "--disable-gpu",
+      "--user-data-dir=" + dir + "/profile",
+      "--virtual-time-budget=2500",
+      "--dump-dom",
+      "file://" + dir + "/" + page,
+    ])
+    @fs.write_file(dir + "/" + name + ".dom", output)
+    @fs.write_file(dir + "/" + name + ".log", errors)
+    guard exit_code == 0 &&
+      output.text().contains("<body id=\"verified-" + name + "\">") else {
+      fail("Failed " + name)
+    }
+    println("Passed " + name)
+    if name == "studio" {
+      for key in ["manual-plan", "observed-plan", "original-usage"] {
+        guard output.text().split_once("<pre id=\"" + key + "\">")
+          is Some((_, content)) &&
+          content.split_once("</pre>") is Some((raw, _)) else {
+          fail("Missing studio output " + key)
+        }
+        @fs.write_file(dir + "/" + key + ".json", raw.to_owned())
+      }
+    }
+  }
+}

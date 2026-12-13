@@ -1,11 +1,11 @@
 # Prepare a request library with a named Postman environment
 
 MoonGate's native `provider postman` converter does **not** load environment
-exports. This separate dependency-free Node CLI prepares a Collection v2.1 file
+exports. This separate native MoonBit CLI prepares a Collection v2.1 file
 for that existing input boundary. It does not launch MoonGate, execute requests or
 scripts, write provider configuration, or establish live readiness.
 
-Use Node 18+ and trusted, sanitized collection and environment JSON exports.
+Use the MoonBit toolchain and trusted, sanitized collection and environment JSON exports.
 Only the chosen files are read. No globals, Postman workspace, process environment
 bindings, credentials store or provider connection is consulted.
 
@@ -14,7 +14,7 @@ bindings, credentials store or provider connection is consulted.
 From the repository root, inspect the shipped synthetic example:
 
 ```sh
-node postman_prepare/prepare.cjs \
+moon run postman_prepare --target native -- \
   --collection examples/postman/model-library.postman_collection.json \
   --environment examples/postman/local.postman_environment.json \
   --environment-name 'Synthetic local'
@@ -33,7 +33,7 @@ on `inspect` previews the effective result. Names are exact and case-sensitive.
 Preparation requires at least one selection and a **new** output directory:
 
 ```sh
-node postman_prepare/prepare.cjs prepare \
+moon run postman_prepare --target native -- prepare \
   --collection examples/postman/model-library.postman_collection.json \
   --environment examples/postman/local.postman_environment.json \
   --environment-name 'Synthetic local' \
@@ -78,11 +78,11 @@ editor. A prepared file or syntax-valid URL does not mean the endpoint exists,
 is reachable, is eligible, or accepts a model. Sending requests is a separate
 operator action and can incur charges.
 
-**Verification boundary:** real Node CLI preparation, structural round-trip,
-file/hash preservation, and native source-contract checks are tested. The above
-native conversion commands have not been run against this feature. Native
-interoperability and the repository's full MoonBit checks remain release blockers.
-No native converter binary or new compiler/dependency is included.
+Run `moon test postman_prepare --target native --deny-warn` for validation,
+scope, redaction, output isolation and round-trip checks. Both native
+conversion commands above accepted all four requests in the prepared
+synthetic example. Each preparation receipt marks conversion as unrun
+because preparing a bundle never starts the converter.
 
 ## Deliberate scope rules
 

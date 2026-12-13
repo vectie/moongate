@@ -1,0 +1,13 @@
+import {
+  "vectie/moongate-browser/dom",
+  "vectie/moongate-browser/testhost",
+  "moonbit-community/rabbita/js",
+}
+
+supported_targets = "js"
+
+pkgtype(kind: "executable")
+
+options(
+  link: { "js": { "format": "iife" } },
+)

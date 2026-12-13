@@ -1,28 +1,49 @@
-///|
+----
 import {
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/x@0.5.9/crypto",
+}
+----
+
+///|
+async fn invoke(program : String, args : Array[String]) -> Json {
+  let (code, stdout, stderr) = @process.collect_output(program, args)
+  guard stdout.binary().length() <= 16000000 &&
+    stderr.binary().length() <= 16000000 else {
+    fail("Process output exceeds 16 MB")
+  }
+  {
+    "status": Json(code),
+    "stdout": Json(stdout.text()),
+    "stderr": Json(stderr.text()),
+  }
 }
 
 ///|
-extern "js" fn invoke(program : String, args : FixedArray[String]) -> String =
-  #|(program,args) => { const r=require('node:child_process').spawnSync(program,args,{encoding:'utf8',maxBuffer:16000000}); return JSON.stringify({status:r.status,stdout:r.stdout,stderr:r.stderr}); }
+async fn save(path : String, text : String) -> Unit {
+  @fs.write_file(path, text, create_mode=CreateNew)
+}
 
 ///|
-extern "js" fn save(path : String, text : String) -> Unit =
-  #|(path,text) => require('node:fs').writeFileSync(path,text)
+async fn fresh_directory(path : String) -> Unit {
+  @fs.mkdir(path, recursive=true, allow_exist=true)
+  guard @fs.readdir(path, include_hidden=true).is_empty() else {
+    fail("Output directory must be empty")
+  }
+}
 
 ///|
-extern "js" fn fresh_directory(path : String) -> Unit =
-  #|path => { const fs=require('node:fs'); if(fs.existsSync(path)){if(fs.readdirSync(path).length)throw Error('Output directory must be empty');}else{fs.mkdirSync(path,{recursive:true});} }
+async fn digest(path : String) -> String {
+  @crypto.bytes_to_hex_string(@crypto.sha256(@fs.read_file(path).binary()))
+}
 
 ///|
-extern "js" fn digest(path : String) -> String =
-  #|path => require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(path)).digest('hex')
-
-///|
-extern "js" fn oversize(path : String) -> Unit =
-  #|path => { const fs=require('node:fs'); const fd=fs.openSync(path,'wx'); try{fs.ftruncateSync(fd,4194305);}finally{fs.closeSync(fd);} }
+async fn oversize(path : String) -> Unit {
+  @fs.write_file(path, Bytes::make(4194305, 0), create_mode=CreateNew)
+}
 
 ///|
 fn get(value : Json, key : String) -> Json raise {
@@ -33,36 +54,47 @@ fn get(value : Json, key : String) -> Json raise {
 }
 
 ///|
-fn success(program : String, args : Array[String]) -> String raise {
-  let result = @json.parse(invoke(program, FixedArray::makei(args.length(), i => args[i])))
-  guard result is {"status": Number(0, ..), "stdout": String(output), "stderr": String(""), ..} else {
+async fn success(program : String, args : Array[String]) -> String {
+  let result = invoke(program, args)
+  guard result
+    is {
+      "status": Number(0, ..),
+      "stdout": String(output),
+      "stderr": String(""),
+      ..
+    } else {
     fail("Expected command success: " + result.stringify())
   }
   output
 }
 
 ///|
-fn refuse(program : String, args : Array[String], path : String) -> Unit raise {
-  let result = @json.parse(invoke(program, FixedArray::makei(args.length(), i => args[i])))
+async fn refuse(program : String, args : Array[String], path : String) -> Unit {
+  let result = invoke(program, args)
   assert_eq(get(result, "status"), Json::number(1))
   save(path, result.stringify(indent=2) + "\n")
 }
 
 ///|
-fn verify() -> Unit raise {
+async fn main {
   let args = @env.args()
-  guard args.length() == 6 else {
-    abort("Arguments: MAIN_EXE IMPORT_BATCH_EXE FIXTURES_DIRECTORY EMPTY_OUTPUT_DIRECTORY")
+  guard args.length() == 5 else {
+    abort(
+      "Arguments: MAIN_EXE IMPORT_BATCH_EXE FIXTURES_DIRECTORY EMPTY_OUTPUT_DIRECTORY",
+    )
   }
-  let main = args[2]
-  let companion = args[3]
-  let fixtures = args[4]
-  let out = args[5]
+  let main = args[1]
+  let companion = args[2]
+  let fixtures = args[3]
+  let out = args[4]
   fresh_directory(out)
   let results = fixtures + "/batch-results.jsonl"
   let errors = fixtures + "/batch-errors.jsonl"
   let input_hashes = [digest(results), digest(errors)]
-  let options = ["--file", results, "--errors", errors, "--app", "nightly-eval", "--provider", "provider-a"]
+  let options = [
+    "--file", results, "--errors", errors, "--app", "nightly-eval", "--provider",
+    "provider-a",
+  ]
   let imported = success(companion, options)
   assert_eq(success(main, ["usage", "import-batch"] + options), imported)
   save(out + "/batch-usage.json", imported)
@@ -82,26 +114,64 @@ fn verify() -> Unit raise {
   assert_eq(get(meta, "batchCompleteness"), Json::string("unverified"))
   assert_false(imported.contains("PRIVATE_BATCH_"))
   let report = success(companion, options + ["--report"])
-  assert_eq(success(main, ["usage", "import-batch"] + options + ["--report"]), report)
+  assert_eq(
+    success(main, ["usage", "import-batch"] + options + ["--report"]),
+    report,
+  )
   assert_true(report.contains("all imported costs remain unknown"))
   save(out + "/import-report.txt", report)
-  let reopened = success(main, ["usage", "preview", "--file", out + "/batch-usage.json"])
+  let reopened = success(main, [
+    "usage",
+    "preview",
+    "--file",
+    out + "/batch-usage.json",
+  ])
   save(out + "/reopened.json", reopened)
   let reopened_json = @json.parse(reopened)
   assert_eq(get(reopened_json, "summary"), summary)
   assert_eq(get(reopened_json, "data"), get(value, "data"))
   assert_eq(get(reopened_json, "sourceTotal"), Json::number(6))
   assert_eq(get(reopened_json, "partial"), Json::boolean(true))
-  let filtered = success(main, ["usage", "preview", "--file", out + "/batch-usage.json", "--model", "moon-small", "--start-day", "2026-10-02"])
+  let filtered = success(main, [
+    "usage",
+    "preview",
+    "--file",
+    out + "/batch-usage.json",
+    "--model",
+    "moon-small",
+    "--start-day",
+    "2026-10-02",
+  ])
   save(out + "/filtered.json", filtered)
-  assert_eq(get(get(@json.parse(filtered), "summary"), "tokens"), Json::number(125))
-  assert_eq(get(get(@json.parse(filtered), "summary"), "requests"), Json::number(1))
-  let comparison = success(main, ["usage", "compare", "--before", out + "/batch-usage.json", "--after", out + "/reopened.json"])
+  assert_eq(
+    get(get(@json.parse(filtered), "summary"), "tokens"),
+    Json::number(125),
+  )
+  assert_eq(
+    get(get(@json.parse(filtered), "summary"), "requests"),
+    Json::number(1),
+  )
+  let comparison = success(main, [
+    "usage",
+    "compare",
+    "--before",
+    out + "/batch-usage.json",
+    "--after",
+    out + "/reopened.json",
+  ])
   save(out + "/comparison.json", comparison)
   let comparison_summary = get(@json.parse(comparison), "summary")
   assert_eq(get(get(comparison_summary, "delta"), "tokens"), Json::number(0))
   assert_eq(get(comparison_summary, "estimatedUsdDelta"), Json::null())
-  let subset_comparison = success(main, ["usage", "compare", "--before", out + "/filtered.json", "--after", out + "/batch-usage.json", "--report"])
+  let subset_comparison = success(main, [
+    "usage",
+    "compare",
+    "--before",
+    out + "/filtered.json",
+    "--after",
+    out + "/batch-usage.json",
+    "--report",
+  ])
   assert_true(subset_comparison.contains("tokens 125 -> 355"))
   save(out + "/subset-comparison.txt", subset_comparison)
   let errors_only = success(companion, ["--file", errors])
@@ -111,26 +181,76 @@ fn verify() -> Unit raise {
   assert_eq(get(@json.parse(errors_only), "partial"), Json::boolean(true))
   let negative = "{\"custom_id\":\"negative\",\"response\":{\"status_code\":200,\"body\":{\"object\":\"chat.completion\",\"model\":\"moon-small\",\"usage\":{\"prompt_tokens\":-1,\"completion_tokens\":1}}}}\n"
   save(out + "/negative.jsonl", negative)
-  refuse(companion, ["--file", out + "/negative.jsonl"], out + "/negative-companion-refusal.json")
-  refuse(main, ["usage", "import-batch", "--file", out + "/negative.jsonl"], out + "/negative-main-refusal.json")
-  refuse(companion, ["--file", results, "--errors", results], out + "/duplicate-refusal.json")
-  refuse(companion, ["--file", out + "/absent.jsonl"], out + "/missing-file-refusal.json")
-  refuse(companion, ["--file", results, "--errors"], out + "/missing-value-refusal.json")
+  refuse(
+    companion,
+    ["--file", out + "/negative.jsonl"],
+    out + "/negative-companion-refusal.json",
+  )
+  refuse(
+    main,
+    ["usage", "import-batch", "--file", out + "/negative.jsonl"],
+    out + "/negative-main-refusal.json",
+  )
+  refuse(
+    companion,
+    ["--file", results, "--errors", results],
+    out + "/duplicate-refusal.json",
+  )
+  refuse(
+    companion,
+    ["--file", out + "/absent.jsonl"],
+    out + "/missing-file-refusal.json",
+  )
+  refuse(
+    companion,
+    ["--file", results, "--errors"],
+    out + "/missing-value-refusal.json",
+  )
   oversize(out + "/oversize.jsonl")
-  refuse(companion, ["--file", out + "/oversize.jsonl"], out + "/oversize-refusal.json")
-  for i, token in ["9007199254740990.5", "1.0000000000000001", "1e-400", "-1e-400", "9007199254740991.1"] {
+  refuse(
+    companion,
+    ["--file", out + "/oversize.jsonl"],
+    out + "/oversize-refusal.json",
+  )
+  for
+    i, token in [
+      "9007199254740990.5", "1.0000000000000001", "1e-400", "-1e-400", "9007199254740991.1",
+    ] {
     let path = out + "/fraction-\{i}.jsonl"
-    save(path, "{\"custom_id\":\"fraction\",\"response\":{\"status_code\":200,\"body\":{\"object\":\"chat.completion\",\"model\":\"m\",\"usage\":{\"prompt_tokens\":\{token},\"completion_tokens\":0}}}}\n")
-    refuse(companion, ["--file", path], out + "/fraction-\{i}-companion-refusal.json")
-    refuse(main, ["usage", "import-batch", "--file", path], out + "/fraction-\{i}-main-refusal.json")
+    save(
+      path,
+      "{\"custom_id\":\"fraction\",\"response\":{\"status_code\":200,\"body\":{\"object\":\"chat.completion\",\"model\":\"m\",\"usage\":{\"prompt_tokens\":\{token},\"completion_tokens\":0}}}}\n",
+    )
+    refuse(
+      companion,
+      ["--file", path],
+      out + "/fraction-\{i}-companion-refusal.json",
+    )
+    refuse(
+      main,
+      ["usage", "import-batch", "--file", path],
+      out + "/fraction-\{i}-main-refusal.json",
+    )
   }
-  for i, pair in [("1.20e2", 120.0), ("9007199254740991.0", 9007199254740991.0), ("90071992547409910e-1", 9007199254740991.0), ("-0.0E400", 0.0)] {
+  for
+    i, pair in [
+      ("1.20e2", 120.0),
+      ("9007199254740991.0", 9007199254740991.0),
+      ("90071992547409910e-1", 9007199254740991.0),
+      ("-0.0E400", 0.0),
+    ] {
     let (token, expected) = pair
     let path = out + "/integral-\{i}.jsonl"
-    save(path, "{\"custom_id\":\"integral\",\"response\":{\"status_code\":2e2,\"body\":{\"object\":\"chat.completion\",\"model\":\"m\",\"usage\":{\"prompt_tokens\":\{token},\"completion_tokens\":0}}}}\n")
+    save(
+      path,
+      "{\"custom_id\":\"integral\",\"response\":{\"status_code\":2e2,\"body\":{\"object\":\"chat.completion\",\"model\":\"m\",\"usage\":{\"prompt_tokens\":\{token},\"completion_tokens\":0}}}}\n",
+    )
     let output = success(companion, ["--file", path])
     assert_eq(success(main, ["usage", "import-batch", "--file", path]), output)
-    assert_eq(get(get(@json.parse(output), "summary"), "tokens"), Json::number(expected))
+    assert_eq(
+      get(get(@json.parse(output), "summary"), "tokens"),
+      Json::number(expected),
+    )
     save(out + "/integral-\{i}.json", output)
   }
   assert_eq([digest(results), digest(errors)], input_hashes)
@@ -139,7 +259,7 @@ fn verify() -> Unit raise {
     "mainAndCompanionIdentical": true,
     "actualPreviewReopen": true,
     "actualComparison": true,
-    "inputSha256": input_hashes.to_json(),
+    "inputSha256": Json(input_hashes),
     "sourceResultCount": 6,
     "importedUsageCount": 3,
     "tokens": 355,
@@ -149,14 +269,4 @@ fn verify() -> Unit raise {
   }
   save(out + "/verification.json", receipt.stringify(indent=2) + "\n")
   println(receipt.stringify(indent=2))
-}
-
-///|
-fn main {
-  verify() catch {
-    error => {
-      println("Batch CLI verification failed: \{error}")
-      abort("Batch CLI verification failed")
-    }
-  }
 }

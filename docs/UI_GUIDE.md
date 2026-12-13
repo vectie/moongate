@@ -15,7 +15,31 @@ If you are new to MoonGate, use this order:
 The sidebar has five destinations: **Connections**, **Providers**, **Activity**,
 **Usage** and **Settings**. Old links such as `#bindings` still open the list.
 **Settings** holds local gateway controls, recovery rules, diagnostics and help.
-Open transcripts from Activity. Only the active page refreshes its data.
+Open transcripts from Activity. **Try a sample** opens three example messages
+without calling an AI model.
+
+### Switch without leaving the current page
+
+**Current scope** chooses the app or shared workspace you are looking at. It
+does not change routing. The strip shows the saved default account and model,
+then the **First choice** for the next request. A policy can defer that choice.
+For an app that is not connected, look for **Set up** instead.
+
+1. Click **Switch**, or select a row in **Connections → List**.
+2. Choose a **New default account**. Click the model to edit that account's
+   model, or **Manage queue** to inspect priority. **Back to switch** brings
+   you back. Saving an account or editing a queue is separate from applying
+   the app's default.
+3. Compare the preview with the saved values above it. If the first choice
+   would differ, deliberately choose one of the two paths below. **Close**
+   returns to your previous view without applying the switch. **Cancel**
+   discards the pending choice.
+4. Check **Last request** after a real message. In **Activity**, use **Show
+   latest** to advance the time window without losing your filters.
+
+Provider search matches account names, models and apps. The search and
+pending account choice survive navigation in this tab. A changed queue
+requires you to confirm the intended priority again.
 
 Provider and Activity details open beside the list on a wide window, below it
 in a medium window, or in its place on a phone. Drag the divider or focus it
@@ -87,11 +111,11 @@ The collapsed diagnostics area covers sign-ins, MCP connections, and app plugins
 With automatic backup off and no policy, the selected provider gets the request.
 When the preview shows **Queue order**, the first eligible queue entry gets it, even if
 you just selected a different provider. This can use a pay-per-use account
-before a subscription. In **Change provider**, compare both previews:
+before a subscription. In **Switch**, compare both previews:
 **Change default only** leaves the queue intact. **Change default and use first**
 also moves the account to the head of the shared queue (adding it if needed).
 Confirm with **Use first**. When the default already matches, this only changes
-priority. **Edit order** opens the full queue. Sorting the provider library
+priority. **Manage queue** opens the full queue. Sorting the provider library
 never changes routing. A routing policy can instead choose by session or
 load. The preview lists possible sources, not a promise of the next result.
 

@@ -5,7 +5,7 @@ fn moongate_rabbita_transcript_page() -> @html.Html {
       moongate_rabbita_panel_head("Local sources", "Open a transcript", []),
       @html.p(
         class="panel-description",
-        "Choose a Codex or Claude Code JSONL log, or role/content JSON. Files are sent only to this MoonGate gateway for parsing, held in this page, and never added to client history. No AI provider is called.",
+        "Open a local log without contacting a provider. MoonGate parses a copy and leaves the original unchanged.",
       ),
       @html.form(id="transcript-form", class="form-grid", [
         @html.label([
@@ -22,11 +22,12 @@ fn moongate_rabbita_transcript_page() -> @html.Html {
           ("claude", "Claude Code JSONL"),
           ("json", "Role/content JSON or JSONL"),
         ]),
-        @html.label(class="span-2", [
-          @html.span("Or paste a transcript"),
+        @html.details(id="transcript-paste", class="span-2", [
+          @html.summary("Or paste a transcript"),
           @html.textarea(
             id="transcript-content",
-            rows=7,
+            rows=5,
+            attrs=@html.Attrs::build().aria_label("Or paste a transcript"),
             placeholder="[{\"role\":\"user\",\"content\":\"Hello\"}]",
             "",
           ),
@@ -50,7 +51,7 @@ fn moongate_rabbita_transcript_page() -> @html.Html {
       @html.p(
         id="transcript-status",
         attrs=@html.Attrs::build().aria_live("polite"),
-        "No transcript open.",
+        "",
       ),
       @html.section(id="transcript-reader-controls", hidden=true, [
         @html.div(class="form-grid", [

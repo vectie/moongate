@@ -1,5 +1,63 @@
 # MoonGate project handoff
 
+## Browser build and control session — 2026-12-13
+
+Build and check [the browser module](../../browser/README.md) separately
+from the native module. Updating only a locale file leaves the shipped
+catalog stale. Keep the shared provider-test cache in the core script so
+token changes clear it even when the framework panel has already loaded.
+A top-level JavaScript `const` with the same name shadows that cache across
+classic scripts. Only a gateway control-token 401 may replay a GET once.
+Keep versioned URLs such as `/assets/moongate-core.js?v=24` in the shell.
+Fixture lookups must accept the query string. The transcript script installs
+both file readers. The native cohort, request explorer and usage-file tests
+run their generated Node fixtures with authenticated loopback HTTP.
+Request IDs can contain slashes or Unicode. Match encoded path segments in
+fixtures and compare the original IDs in saved reviews.
+
+## Offline usage and HAR checks — 2026-12-13
+
+Run [the native process checks](../../tests/usage_cli/README.md) after
+building the commands. Main sends refusals to stderr. Some standalone
+importers report them on stdout, while the HAR command uses stderr. Keep
+both streams as separate evidence and check for redaction in both. Chat
+import and CSV export must leave stdout empty on failure. The explorer
+companion takes literal text on its command line. Only pass synthetic data.
+
+## Route Atlas browser retest — 2026-12-13
+
+Two open observations, no implementation change. Reproduced with the
+[isolated two-window fixture](DISPATCH_UX_2026-12-13.md), not production:
+
+- With a connected shared workspace, go from Usage to Connections and click
+  **More** immediately. In three consecutive runs the menu was collapsed
+  and **Disconnect workspace** was hidden after the connection read finished.
+  Clicking after the read expanded it. Page entry starts a refresh, and
+  `renderBindingRows` replaces the editor including that disclosure.
+- Pause both accounts, then send from the companion client. The client
+  returned HTTP 503 with no upstream and Activity showed **Not sent**.
+  Usage → By Provider showed that request as **unknown**. At this checkpoint
+  there were eight requests (Solar 4, Lunar 3, unknown 1), seven upstream
+  deliveries. The extra row is not evidence of another account or a charge.
+
+## Navigation can erase a pending switch — 2026-12-13
+
+The old selector-based recovery lost the draft when navigating back to
+Connections. Keep the choice in `bindingDrafts`, keyed by `bindingTarget`,
+not by row, app display name or provider scope. Restore only an available
+account and regenerate the preview. Never replay an earlier promotion
+decision against a changed queue. Cover both navigation and refresh.
+
+## The dispatcher moves existing controls — 2026-12-13
+
+The app editor, request inspector, provider form and queue each have a
+single DOM instance. A handler attached to the original page stops receiving
+events after a panel moves. Attach to the moving control or delegate from
+the document. In Usage → Switch, open the last request and inspect its HTTP
+result **without leaving Usage**. Close the tool, then the dispatcher and
+verify the previous scope and filter. The isolated walkthrough and expected
+upstream results are in [the dispatch notes](DISPATCH_UX_2026-12-13.md).
+
 ## Paused is not disconnected — 2026-12-13
 
 [App health plan and acceptance](APP_HEALTH_2026-12-12.md).

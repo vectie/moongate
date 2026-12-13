@@ -110,12 +110,13 @@ again. Failed loads clear stale results. All data stays in page memory and is
 lost on refresh. The page uses no endpoint calls or browser storage. Use public
 or sanitized documents, since values are displayed without general redaction.
 
-Focused regression: `node --test route_studio/responses.test.mjs`. Tests import
-the production module and bind its actual HTML control IDs through a minimal
-DOM adapter. They cover both load orders, selection changes, missing declarations,
-failed/edited input recovery, nested differences, conservative bounds and
-text-only rendering. They do not qualify graphical layout, accessibility,
-browser module serving, installed-host integration or provider compatibility.
+Run `moon test responses --target js --deny-warn` from `browser/` for
+contract parsing, local pointer resolution, comparison and budget checks.
+The [offline Chrome tests](../browser/README.md) load the production HTML
+and inline the generated module in a private local copy to avoid file URL
+restrictions. They exercise both load orders, selection changes, missing
+declarations, recovery from failed loads, edited inputs and literal text
+rendering. They do not cover HTTP module serving or provider compatibility.
 
 The CLI excludes YAML, Swagger 2, remote refs, callbacks/webhooks, response/schema exploration and
 schema-derived sample generation are not included. `$ref` siblings are ignored.

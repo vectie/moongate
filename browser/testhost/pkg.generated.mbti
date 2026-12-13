@@ -1,0 +1,59 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vectie/moongate-browser/testhost"
+
+import {
+  "moonbit-community/rabbita/js",
+}
+
+// Values
+pub fn asset(String) -> String
+
+pub fn at(@js.Value, Int32) -> @js.Value
+
+pub fn context(@js.Value, String) -> @js.Value
+
+pub fn deferred() -> @js.Value
+
+pub fn element() -> @js.Value
+
+pub fn env(String) -> String
+
+pub fn error(String) -> @js.Value
+
+pub fn field(@js.Value, String) -> String
+
+pub fn fixture_request(String, String, @js.Value) -> @js.Value
+
+pub fn json(@js.Value, pretty? : Bool) -> String
+
+pub fn node() -> @js.Value
+
+pub fn parse(String) -> @js.Value
+
+pub fn read(String) -> String
+
+pub fn reject(String) -> @js.Value
+
+pub async fn rejects(@js.Value, String) -> Unit
+
+pub fn resolved(@js.Value) -> @js.Value
+
+pub fn root() -> String
+
+pub fn scenario(String, async () -> Unit, skip? : Bool) -> Unit
+
+pub fn script(@js.Value, String, served? : @js.Value) -> Unit
+
+pub fn size(@js.Value) -> Int32
+
+pub async fn wait(@js.Value) -> @js.Value
+
+pub fn write(String, String) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

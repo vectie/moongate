@@ -1,4 +1,5 @@
 {
+  "requests.page": "Showing {start}–{end} of {total} retained requests · Page {page}",
   "common.refresh": "Refresh",
   "common.save": "Save",
   "common.cancel": "Cancel",

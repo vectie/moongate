@@ -107,7 +107,7 @@ fn moongate_rabbita_operations_page() -> @html.Html {
         ),
       ],
     ),
-    @html.div(class="overview-grid", [
+    @html.div(class="operations-workspace", [
       @html.article(class="panel wide", [
         moongate_rabbita_panel_head("Provider requests", "Routing policy", [
           @html.select(
@@ -120,56 +120,59 @@ fn moongate_rabbita_operations_page() -> @html.Html {
           class="panel-description",
           "Save a policy into shadow mode first. Shadow observations never change live routing. Activation and rollback require a named operator and create durable receipts.",
         ),
-        @html.form(id="routing-policy-form", class="form-grid", [
-          moongate_rabbita_select_label(
-            "Selection mode",
-            "routing-policy-mode",
-            [
-              ("priority", "Priority"),
-              ("smooth-weighted-round-robin", "Smooth weighted round robin"),
-              ("least-inflight", "Least in flight"),
-              ("session-sticky", "Session sticky"),
-            ],
-          ),
-          moongate_rabbita_input_label(
-            "Policy ID", "routing-policy-id", "codex.production", false,
-          ),
-          @html.label(class="span-2", [
-            @html.span("Provider weights (JSON object)"),
-            @html.textarea(
-              id="routing-policy-weights",
-              rows=2,
-              attrs=@html.Attrs::build().spellcheck(false),
-              [@html.text("{}")],
+        @html.details(class="advanced-disclosure", [
+          @html.summary("Edit policy draft"),
+          @html.form(id="routing-policy-form", class="form-grid", [
+            moongate_rabbita_select_label(
+              "Selection mode",
+              "routing-policy-mode",
+              [
+                ("priority", "Priority"),
+                ("smooth-weighted-round-robin", "Smooth weighted round robin"),
+                ("least-inflight", "Least in flight"),
+                ("session-sticky", "Session sticky"),
+              ],
             ),
-          ]),
-          @html.label(class="span-2", [
-            @html.span("Concurrency limits (JSON object)"),
-            @html.textarea(
-              id="routing-policy-limits",
-              rows=2,
-              attrs=@html.Attrs::build().spellcheck(false),
-              [@html.text("{}")],
+            moongate_rabbita_input_label(
+              "Policy ID", "routing-policy-id", "codex.production", false,
             ),
-          ]),
-          @html.div(class="form-actions span-2", [
-            @html.button(
-              id="routing-policy-save",
-              type_="submit",
-              "Save as Shadow",
-            ),
-            @html.button(
-              id="routing-policy-observe",
-              class="button-secondary",
-              type_="button",
-              "Observe Shadow Decision",
-            ),
-            @html.span(
-              id="routing-policy-status",
-              class="state",
-              attrs=@html.Attrs::build().aria_live("polite"),
-              "No policy loaded",
-            ),
+            @html.label(class="span-2", [
+              @html.span("Provider weights (JSON object)"),
+              @html.textarea(
+                id="routing-policy-weights",
+                rows=2,
+                attrs=@html.Attrs::build().spellcheck(false),
+                [@html.text("{}")],
+              ),
+            ]),
+            @html.label(class="span-2", [
+              @html.span("Concurrency limits (JSON object)"),
+              @html.textarea(
+                id="routing-policy-limits",
+                rows=2,
+                attrs=@html.Attrs::build().spellcheck(false),
+                [@html.text("{}")],
+              ),
+            ]),
+            @html.div(class="form-actions span-2", [
+              @html.button(
+                id="routing-policy-save",
+                type_="submit",
+                "Save as Shadow",
+              ),
+              @html.button(
+                id="routing-policy-observe",
+                class="button-secondary",
+                type_="button",
+                "Observe Shadow Decision",
+              ),
+              @html.span(
+                id="routing-policy-status",
+                class="state",
+                attrs=@html.Attrs::build().aria_live("polite"),
+                "No policy loaded",
+              ),
+            ]),
           ]),
         ]),
         @html.div(class="usage-metrics", [

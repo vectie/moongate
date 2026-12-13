@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vectie/moongate-browser/studio"
+
+// Values
+
+// Errors
+type StudioError
+
+// Types and methods
+type Editor
+
+type Observation
+
+type Pair
+
+type Studio
+
+// Type aliases
+
+// Traits

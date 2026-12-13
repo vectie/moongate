@@ -1,0 +1,77 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vectie/moongate-browser/dashboard"
+
+import {
+  "moonbit-community/rabbita/js",
+}
+
+// Values
+pub fn array() -> @js.Value
+
+pub fn at(@js.Value, Int32) -> @js.Value
+
+pub fn attr(Bool, String) -> String
+
+pub fn chain(@js.Value, (@js.Value) -> @js.Value) -> @js.Value
+
+pub fn content(@js.Value) -> String
+
+pub fn endpoint(String) -> @js.Value
+
+pub fn esc(String) -> String
+
+pub fn fallback(@js.Value, @js.Value) -> @js.Value
+
+pub fn field(@js.Value, String) -> String
+
+pub fn filter(@js.Value, (@js.Value) -> Bool) -> @js.Value
+
+pub fn finally_do(@js.Value, () -> @js.Value) -> @js.Value
+
+pub fn find(@js.Value, (@js.Value) -> Bool) -> @js.Value
+
+pub fn get(@js.Value, String) -> @js.Value
+
+pub fn has(@js.Value, String) -> Bool
+
+pub fn html(String) -> String
+
+pub fn invoke(String, FixedArray[@js.Value]) -> @js.Value
+
+pub fn label(String) -> String
+
+pub fn nil() -> @js.Value
+
+pub fn no(@js.Value, String) -> Bool
+
+pub fn node(String) -> @js.Value
+
+pub fn record(Array[(String, @js.Value)]) -> @js.Value
+
+pub fn reject(String) -> @js.Value
+
+pub fn resolve(@js.Value) -> @js.Value
+
+pub fn same(@js.Value, @js.Value) -> Bool
+
+pub fn set(String, @js.Value) -> Unit
+
+pub fn size(@js.Value) -> Int32
+
+pub fn some(@js.Value, (@js.Value) -> Bool) -> Bool
+
+pub fn truth(@js.Value) -> Bool
+
+pub fn url(String, @js.Value) -> @js.Value
+
+pub fn watch(@js.Value) -> @js.Value
+
+pub fn yes(@js.Value, String) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

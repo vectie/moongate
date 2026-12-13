@@ -3,7 +3,7 @@ fn moongate_rabbita_shell_view(
   api_base~ : String = "http://127.0.0.1:15721",
 ) -> @html.Html {
   fn asset(file : String) {
-    "/assets/\{file}?v=23"
+    "/assets/\{file}?v=24"
   }
   fn script(name : String) {
     @html.script(src=asset(name + ".js"), moongate_rabbita_empty())
@@ -31,6 +31,8 @@ fn moongate_rabbita_shell_view(
         moongate_rabbita_sidebar(),
         @html.main_(class="main", [
           moongate_rabbita_topbar(),
+          @html.div(id="dispatch-bar", hidden=true, moongate_rabbita_empty()),
+          @html.div(id="dispatch-panel", hidden=true, moongate_rabbita_empty()),
           moongate_rabbita_overview_page(),
           moongate_rabbita_providers_page(),
           moongate_rabbita_connections_page(),
@@ -196,7 +198,7 @@ fn moongate_rabbita_overview_page() -> @html.Html {
       hidden=true,
       moongate_rabbita_empty(),
     ),
-    moongate_rabbita_bindings_panel(),
+    @html.div(id="dispatch-home", [moongate_rabbita_bindings_panel()]),
   ])
 }
 
@@ -374,7 +376,7 @@ fn moongate_rabbita_advanced_page() -> @html.Html {
       ("suite", "Moon Suite"),
       ("guide", "Help"),
     ]),
-    @html.details(class="advanced-disclosure", [
+    @html.details(id="routing-settings", class="advanced-disclosure", [
       @html.summary("Backup and failure handling"),
       moongate_rabbita_resilience_panel(),
     ]),
@@ -429,63 +431,59 @@ fn moongate_rabbita_quick_connect() -> @html.Html {
 
 ///|
 fn moongate_rabbita_connection_board() -> @html.Html {
-  @html.section(id="connection-board", class="connection-board", [
-    @html.div(class="page-intro", [
-      @html.div([
-        @html.h2("Connect an AI app"),
-        @html.p(
-          "Use this page when an app asks for a Base URL, API address, or environment variables. MoonGate supports several API formats on one local address.",
+  @html.section(
+    id="connection-board",
+    class="connection-board",
+    attrs=@html.Attrs::build().aria_label("Connect an AI app"),
+    [
+      @html.div(class="section-title", [
+        @html.h3("API addresses"),
+        @html.span("Choose the format named by your app"),
+        @html.span(
+          id="connection-copy-status",
+          attrs=@html.Attrs::build().aria_live("polite"),
+          "",
         ),
       ]),
-      @html.span(
-        id="connection-copy-status",
-        class="updated-chip",
-        "Ready to copy",
-      ),
-    ]),
-    @html.div(class="section-title", [
-      @html.h3("API addresses"),
-      @html.span("Choose the format named by your app"),
-    ]),
-    @html.div(class="connection-grid", [
-      moongate_rabbita_connection_card(
-        "OpenAI Chat", "/v1/chat/completions", "OpenAI-compatible clients",
-      ),
-      moongate_rabbita_connection_card(
-        "OpenAI Responses", "/v1/responses", "Codex-style responses clients",
-      ),
-      moongate_rabbita_connection_card(
-        "Anthropic Messages", "/v1/messages", "Claude-compatible clients",
-      ),
-      moongate_rabbita_connection_card(
-        "Claude Desktop", "/claude-desktop/v1/messages", "Desktop gateway route",
-      ),
-      moongate_rabbita_connection_card(
-        "OpenClaw", "/openclaw/v1/chat/completions", "OpenClaw chat route",
-      ),
-      moongate_rabbita_connection_card(
-        "Monitoring data (advanced)", "/metrics", "For Prometheus dashboards; copy only",
-      ),
-    ]),
-    @html.div(class="section-title", [
-      @html.h3("Command-line setup"),
-      @html.span("Copy only when a terminal app asks for environment variables"),
-    ]),
-    @html.div(class="snippet-list", [
-      moongate_rabbita_connection_snippet(
-        "OpenAI env", "openai-env", "OpenAI-compatible clients",
-      ),
-      moongate_rabbita_connection_snippet(
-        "Anthropic env", "anthropic-env", "Claude-compatible clients",
-      ),
-      moongate_rabbita_connection_snippet(
-        "OpenClaw env", "openclaw-env", "OpenClaw clients",
-      ),
-      moongate_rabbita_connection_snippet(
-        "Monitoring URL (advanced)", "metrics-url", "For Prometheus dashboards",
-      ),
-    ]),
-  ])
+      @html.div(class="connection-grid", [
+        moongate_rabbita_connection_card(
+          "OpenAI Chat", "/v1/chat/completions", "OpenAI-compatible clients",
+        ),
+        moongate_rabbita_connection_card(
+          "OpenAI Responses", "/v1/responses", "Codex-style responses clients",
+        ),
+        moongate_rabbita_connection_card(
+          "Anthropic Messages", "/v1/messages", "Claude-compatible clients",
+        ),
+        moongate_rabbita_connection_card(
+          "Claude Desktop", "/claude-desktop/v1/messages", "Desktop gateway route",
+        ),
+        moongate_rabbita_connection_card(
+          "OpenClaw", "/openclaw/v1/chat/completions", "OpenClaw chat route",
+        ),
+        moongate_rabbita_connection_card(
+          "Monitoring data (advanced)", "/metrics", "For Prometheus dashboards; copy only",
+        ),
+      ]),
+      @html.details(class="advanced-disclosure", [
+        @html.summary("Command-line setup"),
+        @html.div(class="snippet-list", [
+          moongate_rabbita_connection_snippet(
+            "OpenAI env", "openai-env", "OpenAI-compatible clients",
+          ),
+          moongate_rabbita_connection_snippet(
+            "Anthropic env", "anthropic-env", "Claude-compatible clients",
+          ),
+          moongate_rabbita_connection_snippet(
+            "OpenClaw env", "openclaw-env", "OpenClaw clients",
+          ),
+          moongate_rabbita_connection_snippet(
+            "Monitoring URL (advanced)", "metrics-url", "For Prometheus dashboards",
+          ),
+        ]),
+      ]),
+    ],
+  )
 }
 
 ///|

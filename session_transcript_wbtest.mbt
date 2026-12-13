@@ -76,7 +76,7 @@ async test "transcript exported file crosses native route and compiled reader pa
         base + "/assets/moongate-transcript.js",
       )
       assert_eq(asset_response.code, 200)
-      assert_true(asset_data.text().contains("function openTranscript()"))
+      assert_true(asset_data.text().contains("\"openTranscript\""))
       match @env.get_env_var("MOONGATE_TRANSCRIPT_EVIDENCE") {
         Some(destination) => {
           @fsx.make_directory(destination, recursive=true, exists_ok=true)

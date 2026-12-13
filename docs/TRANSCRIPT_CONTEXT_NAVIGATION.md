@@ -32,10 +32,10 @@ state. The existing 4 MiB source limit and parser omissions still apply.
 
 ## Verification and limits
 
-Run `node --test tests/moongate-transcript-navigation.test.cjs` from the repository,
-or execute the adjacent round's `focused-test.sh` from any directory. Tests load
-and exercise the actual shipped controller against a minimal DOM and a fixture
-preview response: search, context navigation, text safety, boundaries, exports,
-source edits, stale responses and recovery. These are not native gateway,
-full-browser, provider, billing, or desktop qualification. No native interfaces,
-routing policy, dispatch authority or parsing contracts changed.
+Run `moon test transcript --target js --deny-warn` in `browser/` for
+filtering, context, validation and export coverage. Then use the
+[offline Chrome checks](../browser/README.md) to exercise the shipped
+controller against a local page and a synthetic preview response. The
+scenario checks literal highlights and safe text, navigation boundaries,
+matching-only downloads, edits, stale responses and malformed data.
+Gateway parsing and desktop integration require separate checks.

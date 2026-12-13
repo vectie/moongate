@@ -1,0 +1,14 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vectie/moongate-browser/resilience"
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+type Form
+
+// Type aliases
+
+// Traits

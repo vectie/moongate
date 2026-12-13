@@ -1,0 +1,47 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vectie/moongate-browser/dom"
+
+import {
+  "moonbit-community/rabbita/js",
+}
+
+// Values
+pub fn absent(@js.Value) -> Bool
+
+pub fn[T] arg(T) -> @js.Value
+
+pub fn attr(@js.Value, String) -> String
+
+pub fn by_id(String) -> @js.Value
+
+pub fn call(@js.Value, String, FixedArray[@js.Value]) -> @js.Value
+
+pub fn each(@js.Value, (@js.Value) -> Unit) -> Unit
+
+pub fn global(String) -> @js.Value
+
+pub fn listen(@js.Value, String, () -> Unit) -> Unit
+
+pub fn obj() -> @js.Value
+
+pub fn on(@js.Value, String, (@js.Value) -> Unit) -> Unit
+
+pub fn own(@js.Value, String) -> Bool
+
+pub fn prop(@js.Value, String) -> @js.Value
+
+pub fn query(@js.Value, String) -> @js.Value
+
+pub fn set_attr(@js.Value, String, String) -> Unit
+
+pub fn text(@js.Value) -> String
+
+pub fn toggle(@js.Value, String, Bool) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

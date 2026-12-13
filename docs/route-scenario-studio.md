@@ -47,16 +47,16 @@ Run `moongate usage reroute --file usage.json --plan moonGate-route-plan.json`, 
 ## Example and checks
 The retained synthetic example maps recorded/alpha and recorded/beta to candidate/small at input USD 1 and output USD 2 per million. The actual UI-produced plan consumed by the native companion gives USD 1.20 and 2.40 hypothetical estimates, USD 3.60 paired total against USD 15 recorded estimates. These are fixture results, not savings claims.
 
-`node route_studio/studio.test.mjs route_studio downloaded-plan.json` tests actual controls, import, edit, remove, undo, download bytes and validation with a DOM adapter. A retained R654 native companion consumed those exact bytes. No MoonBit code changed or native binary rebuilt. Graphical browser/accessibility and full release gates remain unrun/blocking.
+Use [the MoonBit browser build and offline checks](../browser/README.md)
+to run the studio tests. The Chrome fixture edits real controls, imports
+a saved plan and captures the two downloads. The output folder contains
+`manual-plan.json`, `observed-plan.json` and `original-usage.json`. To check
+the observed plan with the installed native CLI, run in that folder
 
-For the observed-usage journey, pass optional third and fourth paths for its
-downloaded plan and synthetic original usage:
-`node route_studio/studio.test.mjs route_studio downloaded-plan.json usage-plan.json usage.json`.
-Eight tests cover the original studio and new source-pair controls. The retained
-R654 native companion consumed the actual new download: three mapped fixture
-rows, two unmapped rows, and approximately USD 3.60 hypothetical paired cost.
-Unknown coverage and the unmapped rows' unknown costs survive. This is no
-savings or billing claim. The relevant reroute functions and CLI remain
-byte-identical to R654. Later attribution additions change the current package
-closure. The retained binary proves backward-compatible artifact consumption,
-not a rebuilt current binary or complete current-source qualification.
+```sh
+moongate usage reroute --file original-usage.json --plan observed-plan.json
+```
+
+The synthetic input has three mapped rows, two unmapped rows and unknown
+coverage. Its hypothetical paired cost is USD 3.60. Neither input nor
+download is sent to a provider.

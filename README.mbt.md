@@ -184,7 +184,10 @@ through the same `/proxy/*` and `/usage/provider-limits` routes. The suite
 panel reads and writes the MoonClaw/MoonBook/MoonTown/MoonDesk discovery
 contracts through `/suite/*` routes. `moongate-core.js` owns shared
 route/helper code, `moongate-frameworks.js` owns framework/provider controls,
-`moongate-usage.js` owns usage and request-log views, `moongate-setup.js` owns
+`moongate-usage.js` owns usage and request-log views.
+`moongate-transcript.js` installs the transcript and usage file readers.
+`moongate-operations.js` manages operations and routing policy allocation.
+`moongate-setup.js` owns
 first-run integration checks, `moongate-suite.js` owns Moon suite status, and
 `moongate-resilience.js` owns failover/circuit/stream-check controls.
 `moongate.js` owns dashboard orchestration inside the Lepusa app payload.
@@ -314,6 +317,13 @@ moon fmt
 moon check --target native --deny-warn
 moon test --target native --deny-warn
 ```
+
+Use the [browser build and offline checks](browser/README.md) after changing
+the MoonBit dashboard scripts or localization catalogs.
+
+Run the [offline usage and HAR checks](tests/usage_cli/README.md) to exercise
+the native executables with synthetic files. The MoonBit runner checks output,
+failure diagnostics, source hashes and exported CSV without a provider account.
 
 For suite-adapter changes, also run the moongate plugin tests in sibling
 projects:

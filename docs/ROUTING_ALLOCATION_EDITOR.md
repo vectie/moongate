@@ -50,15 +50,10 @@ shadow choice is existing gateway evidence, not live provider qualification.
 
 ## Verification and scope
 
-This is a bounded contribution to MG03 / MOONGATE-B06. It adds real allocation
-controls to the shipped Operations controller and consumes the ordinary save and
-observe actions. It is distinct from app connection bindings and transcript
-inspection. It changes no MoonBit, native API, dependency or provider contract.
-
-Run `node --test tests/moongate-routing-allocation.test.cjs`. Tests exercise the
-actual shipped script and registered controls under a minimal DOM/endpoint
-adapter: multi-provider edits, defaults, absent-provider map preservation,
-explicit shadow save/observe, stale changes, numeric bounds, interrupted save,
-duplicate clicks and literal hostile IDs. Synthetic endpoints never call a
-provider. Browser layout, assistive technology, native HTTP compatibility,
-actual selection effects and production activation are not qualified here.
+Run `moon test operations --target js --deny-warn` in `browser/` to check
+integer bounds, provider identifiers and typed authority references.
+The [offline Chrome checks](../browser/README.md) exercise the generated
+Operations controller with real form controls and synthetic endpoint replies.
+They cover multi-provider edits, defaults, retained overrides, shadow saves,
+observation, stale edits, app switches, duplicate clicks and interrupted
+saves. These checks contact no provider and do not activate routing.

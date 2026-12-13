@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vectie/moongate-browser/responses"
+
+import {
+  "moonbit-community/rabbita/js",
+}
+
+// Values
+pub fn compare_responses(@js.Value, @js.Value, @js.Value) -> @js.Value
+
+pub fn comparison_choices(@js.Value, @js.Value, @js.Value) -> @js.Value
+
+pub fn inspect_response(@js.Value, Int32, String, String, @js.Value) -> @js.Value
+
+pub fn install_explorer(@js.Value) -> Unit
+
+pub fn load_specification(@js.Value) -> @js.Value
+
+pub fn resolve(@js.Value, @js.Value, @js.Value, @js.Value) -> @js.Value
+
+pub fn response_choices(@js.Value, Int32) -> @js.Value
+
+pub fn response_detail(@js.Value, Int32, String, @js.Value) -> @js.Value
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+type Refresh
+
+// Type aliases
+
+// Traits

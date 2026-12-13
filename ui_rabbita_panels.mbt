@@ -192,7 +192,12 @@ fn moongate_rabbita_provider_editor_panel() -> @html.Html {
 ///|
 fn moongate_rabbita_bindings_panel() -> @html.Html {
   @html.article(id="bindings", class="panel wide", [
-    @html.div(id="binding-rows", moongate_rabbita_empty()),
+    @html.div(id="binding-rows", class="dispatch-workspace", [
+      @html.div(id="binding-index", moongate_rabbita_empty()),
+      moongate_rabbita_divider("apps"),
+      @html.div(id="binding-editor", moongate_rabbita_empty()),
+    ]),
+    @html.div(id="dispatch-tools", hidden=true, moongate_rabbita_empty()),
     @html.section(
       id="binding-change-plan",
       hidden=true,
@@ -259,17 +264,8 @@ fn moongate_rabbita_setup_card(
 ///|
 fn moongate_rabbita_suite_panel() -> @html.Html {
   @html.article(id="suite", class="panel wide", [
-    moongate_rabbita_panel_head("", "Supported Moon apps", [
-      @html.div(class="inline-actions", [
-        @html.button(
-          id="suite-refresh",
-          class="button-secondary",
-          type_="button",
-          "Refresh Suite",
-        ),
-      ]),
-    ]),
-    moongate_rabbita_table(["App", "Integration", "Support"], "suite-app-rows"),
+    moongate_rabbita_panel_head("", "Supported Moon apps", []),
+    moongate_rabbita_table(["App", "Integration", "Action"], "suite-app-rows"),
     @html.details(class="advanced-disclosure suite-advanced", [
       @html.summary("Advanced suite files"),
       @html.p(
@@ -316,10 +312,37 @@ fn moongate_rabbita_resilience_panel() -> @html.Html {
         ),
       ]),
     ]),
-    @html.p(
-      class="panel-description",
-      "Optional controls for using a backup provider and pausing a provider that repeatedly fails. Leave these at their defaults unless you need automatic recovery.",
-    ),
+    @html.div(class="resilience-grid", [
+      @html.div(class="setup-card", [
+        @html.div(class="setup-card-head", [
+          @html.strong("Queue order"),
+          @html.button(
+            id="resilience-toggle-auto",
+            class="button-secondary",
+            type_="button",
+            "Turn Automatic Backup On",
+          ),
+        ]),
+        @html.p(id="backup-preview", class="card-help", ""),
+        @html.div(id="failover-queue", class="stack", moongate_rabbita_empty()),
+      ]),
+      @html.div(class="setup-card", [
+        @html.div(class="setup-card-head", [
+          @html.strong("Available backups"),
+          @html.button(
+            id="resilience-add-selected",
+            class="button-secondary",
+            type_="button",
+            "Add Selected",
+          ),
+        ]),
+        @html.div(
+          id="available-failover",
+          class="stack",
+          moongate_rabbita_empty(),
+        ),
+      ]),
+    ]),
     @html.details(class="advanced-disclosure", [
       @html.summary("Show advanced failure controls"),
       @html.div(class="usage-metrics", [
@@ -337,41 +360,6 @@ fn moongate_rabbita_resilience_panel() -> @html.Html {
       @html.div(class="resilience-grid", [
         moongate_rabbita_circuit_card(),
         moongate_rabbita_stream_card(),
-      ]),
-      @html.div(class="resilience-grid", [
-        @html.div(class="setup-card", [
-          @html.div(class="setup-card-head", [
-            @html.strong("Queue order"),
-            @html.button(
-              id="resilience-toggle-auto",
-              class="button-secondary",
-              type_="button",
-              "Turn Automatic Backup On",
-            ),
-          ]),
-          @html.p(id="backup-preview", class="card-help", ""),
-          @html.div(
-            id="failover-queue",
-            class="stack",
-            moongate_rabbita_empty(),
-          ),
-        ]),
-        @html.div(class="setup-card", [
-          @html.div(class="setup-card-head", [
-            @html.strong("Available backups"),
-            @html.button(
-              id="resilience-add-selected",
-              class="button-secondary",
-              type_="button",
-              "Add Selected",
-            ),
-          ]),
-          @html.div(
-            id="available-failover",
-            class="stack",
-            moongate_rabbita_empty(),
-          ),
-        ]),
       ]),
       @html.div(
         id="stream-check-results",
@@ -510,6 +498,20 @@ fn moongate_rabbita_provider_health_panel() -> @html.Html {
     moongate_rabbita_panel_head("Upstream services", "Saved Providers", [
       @html.button(id="provider-clear", type_="button", "New Provider"),
     ]),
+    @html.label(id="provider-search", hidden=true, [
+      @html.span("Filter accounts"),
+      @html.input(
+        id="provider-query",
+        input_type=Search,
+        placeholder="Account, model or app",
+      ),
+    ]),
+    @html.p(
+      id="provider-no-match",
+      hidden=true,
+      class="panel-description",
+      "No matching accounts",
+    ),
     moongate_rabbita_table(
       ["Provider", "Billing source", "Connections", "Action"],
       "provider-rows",
@@ -571,6 +573,12 @@ fn moongate_rabbita_usage_explorer_panel() -> @html.Html {
       moongate_rabbita_status_value("Tokens", "usage-filter-tokens"),
       moongate_rabbita_status_value("Reused input", "usage-filter-cache"),
     ]),
+    @html.p(
+      id="usage-empty",
+      hidden=true,
+      class="panel-description",
+      "No requests for this app and period.",
+    ),
     @html.p(class="chart-unit", "Tokens by period"),
     @html.div(id="usage-trends", class="trend-bars", moongate_rabbita_empty()),
   ])

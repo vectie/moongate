@@ -1,19 +1,8 @@
 ///|
 fn moongate_rabbita_guide_page() -> @html.Html {
-  moongate_rabbita_page("guide", "Guide", false, [
-    @html.div(class="page-intro", [
-      @html.div([
-        @html.h2("MoonGate in plain language"),
-        @html.p(
-          "MoonGate sits between your AI apps and AI providers. It gives the apps one local address, then sends each request to the provider you chose.",
-        ),
-      ]),
-    ]),
+  moongate_rabbita_page("guide", "MoonGate in plain language", false, [
     @html.section(class="guide-section", [
-      @html.div(class="section-title", [
-        @html.h3("What each page is for"),
-        @html.span("Start here when you are unsure where to go"),
-      ]),
+      @html.div(class="section-title", [@html.h3("What each page is for")]),
       @html.div(class="guide-grid", [
         moongate_rabbita_guide_page_card(
           "Connections", "Connect an app, check its default provider and see where its last request went.",
@@ -45,11 +34,8 @@ fn moongate_rabbita_guide_page() -> @html.Html {
         ),
       ]),
     ]),
-    @html.section(class="guide-section", [
-      @html.div(class="section-title", [
-        @html.h3("Phrase guide"),
-        @html.span("The words you may see while configuring an AI app"),
-      ]),
+    @html.details(class="guide-section advanced-disclosure", [
+      @html.summary("Phrase guide"),
       @html.div(class="glossary-list", [
         moongate_rabbita_glossary_item(
           "AI routing", "MoonGate receiving a request from an AI app and sending it to the provider you selected.",
@@ -129,14 +115,12 @@ fn moongate_rabbita_guide_page_card(
   target : String,
 ) -> @html.Html {
   @html.article(class="guide-card", [
-    @html.h3(title),
-    @html.p(description),
-    @html.button(
-      type_="button",
-      class="button-secondary",
+    @html.a(
+      href="#\{target}",
       attrs=@html.Attrs::build().data_set("goto", target),
-      "Open \{title}",
+      title,
     ),
+    @html.p(description),
   ])
 }
 
