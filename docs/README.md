@@ -24,6 +24,10 @@
 
 - [Product contract](PRODUCT_CONTRACT.md): current maturity, security and
   release gates.
+- [Architecture](ARCHITECTURE.md): module layout, gateway data/control flow,
+  boundaries, and key interfaces.
+- [Project handoff](project/HANDOFF.md): operational notes, verification
+  checks, and recorded pitfalls.
 - [Technical identity migration](MOONGATE_TECHNICAL_MIGRATION.md): retiring
   MoonStat state safely.
 - [Executable capability projection](CAPABILITY_REGISTRY.md): authoritative
