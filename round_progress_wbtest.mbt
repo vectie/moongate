@@ -1,4 +1,28 @@
 ///|
+async test "round evidence is opt-in, request scoped and body-free" {
+  let usage = Gateway::new(port=0).usage
+  let id = "11111111-1234-4000-8111-123456789012"
+  let req = usage.begin_request(3)
+  req.track_round("openclaw", Some(id), evidence="abc")
+  assert_eq(
+    req.context.trace.get("requestSha256"),
+    Some(
+      Json("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+    ),
+  )
+  for app in ["openclaw", "other"] {
+    let duplicate = usage.begin_request(3)
+    duplicate.track_round(app, Some(id), evidence="abc")
+    assert_false(duplicate.context.trace.contains("requestSha256"))
+  }
+  req.detach_round()
+  let plain = usage.begin_request(3)
+  plain.track_round("openclaw", Some(id))
+  assert_false(plain.context.trace.contains("requestSha256"))
+  plain.detach_round()
+}
+
+///|
 async test "two calls with the same model have disjoint progress, cancellation and outcome" {
   let gateway = Gateway::new(port=0)
   let usage = gateway.usage

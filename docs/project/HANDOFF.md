@@ -1,5 +1,9 @@
 # MoonGate project handoff
 
+## 2026-12-15 · Consented round evidence
+
+An openclaw call with a unique valid X-MoonGate-Round may request X-MoonGate-Evidence set to sha256. Hash the received bytes before model routing. Preserve route.roundKey and route.requestSha256 through settlement. Ordinary progress probes do not opt into body hashes. The usage store is bounded and request timestamps cannot recover a missing join.
+
 ## Browser build and control session — 2026-12-13
 
 Build and check [the browser module](../../browser/README.md) separately

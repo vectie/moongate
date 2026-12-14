@@ -19,6 +19,7 @@ fn UsageRequest::track_round(
   self : UsageRequest,
   app : String,
   key : String?,
+  evidence? : String,
 ) -> Unit {
   guard app == "openclaw" && key is Some(id) && valid_round_key(id) else {
     return
@@ -28,6 +29,11 @@ fn UsageRequest::track_round(
     return
   }
   self.context.trace["roundKey"] = Json(id)
+  if evidence is Some(body) {
+    self.context.trace["requestSha256"] = Json(
+      @crypto.bytes_to_hex_string(@crypto.sha256(@encoding/utf8.encode(body))),
+    )
+  }
   stats.live_rounds[id] = self.context
 }
 
