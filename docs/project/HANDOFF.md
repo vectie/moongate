@@ -1,5 +1,9 @@
 # MoonGate project handoff
 
+## 2026-12-15 · Concurrent OpenClaw task models
+
+The active Codex OAuth provider already forwards explicit client model IDs. Its OpenClaw model list previously reported only the fallback. Set `MOONGATE_OPENCLAW_CODEX_ROLES` to a JSON object such as `{"thinking":"gpt-6.3-astra","emergence":"gpt-6.3-astra","coding":"gpt-6.2-sol"}` on that gateway. GET /openclaw/v1/models now returns the opted-in roles and deduplicated slugs. Select a slug per request. Other providers, applications and the default stay unchanged. This catalog describes operator configuration. Verify availability using a streaming chat completion per slug and compare the request and billed model in the usage record. A non-streaming probe can return HTTP 400 on this upstream.
+
 ## 2026-12-15 · Consented round evidence
 
 An openclaw call with a unique valid X-MoonGate-Round may request X-MoonGate-Evidence set to sha256. Hash the received bytes before model routing. Preserve route.roundKey and route.requestSha256 through settlement. Ordinary progress probes do not opt into body hashes. The usage store is bounded and request timestamps cannot recover a missing join.

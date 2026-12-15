@@ -48,3 +48,37 @@ fn moon_model_catalog_has_models(catalog : Json) -> Bool {
     _ => false
   }
 }
+
+///|
+/// Task roles are discovery hints. Callers send the selected concrete slug
+/// on each request so concurrent jobs never mutate the provider default.
+fn openclaw_task_catalog(fallback : String, config : String?) -> Json {
+  let base = moon_models_endpoint_response_json(None, fallback_model=fallback)
+  guard config is Some(raw) &&
+    (@json.parse(raw) catch { _ => Json::null() }) is Object(bindings) &&
+    base is { "models": Array(rows), .. } else {
+    return base
+  }
+  let roles : Map[String, Json] = Map([])
+  for role in ["thinking", "emergence", "coding"] {
+    guard bindings.get(role) is Some(String(slug)) &&
+      slug.has_prefix("gpt-") &&
+      slug.length() > 4 &&
+      slug.length() <= 100 &&
+      slug
+      .iter()
+      .all(c => c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '.' | '-' | '_')) else {
+      continue
+    }
+    roles[role] = Json::string(slug)
+    if !rows.any(item => item is { "slug": String(id), .. } && id == slug) &&
+      @codex_config.model_catalog_json(slug) is { "models": [item], .. } {
+      rows.push(item)
+    }
+  }
+  if roles.is_empty() {
+    base
+  } else {
+    { "models": rows, "roles": roles }
+  }
+}

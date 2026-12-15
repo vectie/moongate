@@ -40,3 +40,45 @@ test "moongate models endpoint serves active catalog directly" {
   })
   assert_eq(moon_models_endpoint_response_json(Some(catalog)), catalog)
 }
+
+///|
+test "OpenClaw task models are per request and share a deduplicated catalog" {
+  let configured = openclaw_task_catalog(
+    "gpt-6.2-sol",
+    Some(
+      (
+        {
+          "coding": "gpt-6.2-sol",
+          "thinking": "gpt-6.3-astra",
+          "emergence": "gpt-6.3-astra",
+          "extra": "ignored",
+        } : Json).stringify(),
+    ),
+  )
+  assert_true(
+    configured
+    is {
+      "models": [{ "slug": "gpt-6.2-sol", .. }, { "slug": "gpt-6.3-astra", .. }],
+      "roles": {
+        "thinking": "gpt-6.3-astra",
+        "emergence": "gpt-6.3-astra",
+        "coding": "gpt-6.2-sol",
+        ..
+      },
+      ..
+    },
+  )
+  for raw in ["invalid", "{}", "{\"coding\":\"gpt- bad\"}"] {
+    assert_eq(
+      openclaw_task_catalog("default", Some(raw)),
+      openclaw_task_catalog("default", None),
+    )
+  }
+  for model in ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.3-astra"] {
+    let body : Json = { "model": model }
+    assert_true(
+      openclaw_codex_request("openclaw", body) is { "model": String(m), .. } &&
+      m == model,
+    )
+  }
+}

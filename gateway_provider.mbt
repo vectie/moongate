@@ -362,6 +362,14 @@ async fn ProxyService::handle_models_for_app(
   w.write(
     (match catalog {
       Some(catalog) => catalog
+      None if app_type == "openclaw" &&
+        provider is Some({ provider_type: Some("codex_oauth"), .. }) =>
+        openclaw_task_catalog(
+          model,
+          @os.getenv("MOONGATE_OPENCLAW_CODEX_ROLES") catch {
+            _ => None
+          },
+        )
       None => moon_models_endpoint_response_json(None, fallback_model=model)
     }).stringify(),
   )
