@@ -1,5 +1,18 @@
 # MoonGate project handoff
 
+## 2026-12-21 · Dedicated resident gateway
+
+The regular desktop catalog may alias a deployment or omit tools. The native
+`cmd/local-gateway` binary accepts PORT, HTTPS_ORIGIN, API_PATH, MODEL and
+PRIVATE_KEY_FILE. Use a different loopback port and a private file outside the
+checkout. Its account must already see the model and tool capability at
+`API_PATH/models`. Use on a trusted single-user host. Local clients able to
+connect can consume this deployment. No key is needed by MoonTown or MoonClaw.
+
+The upstream serves one active request. Measure queue wait separately from
+upstream service time. A 200 stream alone cannot confirm tool completion.
+Check history counts alongside MoonClaw's sealed turn receipt.
+
 ## 2026-12-15 · Concurrent OpenClaw task models
 
 The active Codex OAuth provider already forwards explicit client model IDs. Its OpenClaw model list previously reported only the fallback. Set `MOONGATE_OPENCLAW_CODEX_ROLES` to a JSON object such as `{"thinking":"gpt-6.3-astra","emergence":"gpt-6.3-astra","coding":"gpt-6.2-sol"}` on that gateway. GET /openclaw/v1/models now returns the opted-in roles and deduplicated slugs. Select a slug per request. Other providers, applications and the default stay unchanged. This catalog describes operator configuration. Verify availability using a streaming chat completion per slug and compare the request and billed model in the usage record. A non-streaming probe can return HTTP 400 on this upstream.
