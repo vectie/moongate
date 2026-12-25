@@ -8,7 +8,11 @@ import {
 }
 
 // Values
+pub async fn append_moongate_trace_spans(String, String, Array[@json.Json]) -> Unit
+
 pub fn build_models_url_candidates(String, Bool, String?) -> Result[Array[String], String]
+
+pub fn build_moongate_llm_exchange_span(MoonSuiteTraceContext, String, @json.Json, String, Int32, Int64, Int32, Int32, Int32) -> @json.Json
 
 pub fn calculate_cost_for_app(String, TokenUsage, ModelPricing, cost_multiplier? : String) -> CostBreakdown
 
@@ -56,6 +60,8 @@ pub async fn copilot_set_default_account(String) -> Result[@json.Json, String]
 
 pub async fn copilot_start_device_flow(String?) -> Result[@json.Json, String]
 
+pub fn curate_post_training_records(String, Array[@json.Json], String) -> Array[@json.Json]
+
 pub fn default_claude_projects_dir() -> String
 
 pub fn default_codex_config_dir() -> String
@@ -82,7 +88,11 @@ pub fn default_opencode_dir() -> String
 
 pub fn default_opencode_export_path() -> String
 
+pub fn deterministic_dataset_split(String) -> String
+
 pub fn estimate_turn_cost_usd(ModelRouteCandidate, Int32, Int32) -> Double
+
+pub fn extract_moonsuite_trace_context(Map[String, String], default_product? : String) -> MoonSuiteTraceContext
 
 pub async fn fetch_codex_oauth_models_with_token(String, String) -> Result[Array[FetchedModel], String]
 
@@ -91,6 +101,8 @@ pub async fn fetch_models(String, String, Bool, String?, String?) -> Result[Arra
 pub fn fetched_models_to_json(Array[FetchedModel]) -> @json.Json
 
 pub fn find_static_model_pricing(String) -> ModelPricing?
+
+pub fn is_safe_moongate_trace_id(String) -> Bool
 
 pub fn managed_auth_default_provider() -> String
 
@@ -178,9 +190,19 @@ pub fn moongate_ui_readiness_cards_json() -> @json.Json
 
 pub fn moongate_ui_sections_json() -> @json.Json
 
+pub fn moonsuite_trace_dir() -> String
+
 pub fn normalize_semantic_cache_query(String) -> String
 
+pub async fn read_moongate_trace_spans(String, String) -> Array[@json.Json]
+
+pub fn redact_trace_json(@json.Json) -> @json.Json
+
+pub fn redact_trace_secrets(String) -> String
+
 pub fn select_model_within_task_budget(Array[ModelRouteCandidate], TaskBudgetPolicy) -> Result[ModelRouteDecision, String]
+
+pub fn sha256_hex_string(String) -> String
 
 pub fn static_model_pricing_json() -> @json.Json
 
@@ -463,6 +485,16 @@ pub enum MoonProxyError {
   Unknown(String)
 }
 pub fn MoonProxyError::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct MoonSuiteTraceContext {
+  trace_id : String
+  span_id : String
+  parent_span_id : String
+  product : String
+  book_id : String
+  consent_tag : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SemanticCacheEntry {

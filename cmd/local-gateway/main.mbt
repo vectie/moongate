@@ -110,6 +110,15 @@ async fn main {
         (Get, "/health") => send(c, 200, { "status": "ok", "model": model })
         (Get, "/v1/models" | "/openclaw/v1/models") => send(c, 200, info)
         (Post, "/openclaw/v1/chat/completions" | "/v1/chat/completions") => {
+          let trace_id = req.headers
+            .get("X-MoonSuite-Trace-Id")
+            .unwrap_or("lg-" + @env.now().to_string())
+          let span_id = req.headers
+            .get("X-MoonSuite-Span-Id")
+            .unwrap_or("span-" + @env.now().to_string())
+          let parent_span_id = req.headers
+            .get("X-MoonSuite-Parent-Span-Id")
+            .unwrap_or("")
           let buf = @buffer.Buffer()
           while body.read_some(max_len=8192) is Some(bytes) {
             if buf.length() + bytes.length() > 8388608 {
@@ -152,6 +161,8 @@ async fn main {
                 } else {
                   "application/json"
                 },
+                "X-MoonSuite-Trace-Id": trace_id,
+                "X-MoonSuite-Span-Id": span_id,
               })
               while @async.with_timeout(240000, () => {
                       client.read_some(max_len=8192)
@@ -163,6 +174,12 @@ async fn main {
               c.end_response()
             }
             let record : Json = {
+              "contract_id": "moonsuite.trace.v1",
+              "trace_id": trace_id,
+              "span_id": span_id,
+              "parent_span_id": parent_span_id,
+              "product": "moongate",
+              "operation": "llm.chat_completions",
               "model": model,
               "http": status,
               "wait_ms": start - queued,

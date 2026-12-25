@@ -88,6 +88,7 @@ fn ProxyService::register_inference_routes(
     w.header().set("Cache-Control", "no-store")
     write_usage_json(w, { "phase": usage.stats.round_state(key) })
   })
+  self.register_moonsuite_trace_routes(router)
   router.add_handler(Get, "/openclaw/v1/models", (_, w) => {
     self.handle_models_for_app(w, "openclaw", model)
   })
