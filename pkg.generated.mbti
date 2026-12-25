@@ -2,6 +2,7 @@
 package "vectie/moongate"
 
 import {
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "vectie/moonlib/pipeline",
 }
@@ -80,6 +81,8 @@ pub fn default_opencode_db_path() -> String
 pub fn default_opencode_dir() -> String
 
 pub fn default_opencode_export_path() -> String
+
+pub fn estimate_turn_cost_usd(ModelRouteCandidate, Int32, Int32) -> Double
 
 pub async fn fetch_codex_oauth_models_with_token(String, String) -> Result[Array[FetchedModel], String]
 
@@ -175,6 +178,10 @@ pub fn moongate_ui_readiness_cards_json() -> @json.Json
 
 pub fn moongate_ui_sections_json() -> @json.Json
 
+pub fn normalize_semantic_cache_query(String) -> String
+
+pub fn select_model_within_task_budget(Array[ModelRouteCandidate], TaskBudgetPolicy) -> Result[ModelRouteDecision, String]
+
 pub fn static_model_pricing_json() -> @json.Json
 
 pub async fn write_moongate_moonclaw_providers_file(path? : String, host? : String, port? : Int32, model? : String) -> String
@@ -206,6 +213,25 @@ pub fn Gateway::new(port~ : Int32, host? : String, model? : String) -> Self
 pub fn Gateway::port(Self) -> Int32
 pub async fn Gateway::start(Self) -> Unit
 
+#derive(Eq, @debug.Debug)
+pub(all) struct McpServerEntry {
+  id : String
+  transport : String
+  endpoint : String
+  apps : Array[String]
+  allowed_tools : Array[String]
+  healthy : Bool
+}
+
+pub struct McpServerRegistry {
+  servers : Map[String, McpServerEntry]
+}
+pub fn McpServerRegistry::list_for_app(Self, String, healthy_only? : Bool) -> Array[McpServerEntry]
+pub fn McpServerRegistry::new() -> Self
+pub fn McpServerRegistry::register(Self, McpServerEntry) -> Result[Unit, String]
+pub fn McpServerRegistry::set_health(Self, String, Bool) -> Bool
+pub fn McpServerRegistry::tool_allowed(Self, String, String, String) -> Bool
+
 pub struct ModelPricing {
   model_id : String
   display_name : String
@@ -213,6 +239,25 @@ pub struct ModelPricing {
   output_cost_per_million : String
   cache_read_cost_per_million : String
   cache_creation_cost_per_million : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ModelRouteCandidate {
+  model_id : String
+  healthy : Bool
+  quality_score : Double
+  p95_latency_ms : Int32
+  cost_per_1k_input_usd : Double
+  cost_per_1k_output_usd : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ModelRouteDecision {
+  selected_model : String
+  estimated_turn_cost_usd : Double
+  remaining_budget_usd : Double
+  fallback_models : Array[String]
+  reason : String
 }
 
 pub struct MoonGateAgentClient {
@@ -418,6 +463,36 @@ pub enum MoonProxyError {
   Unknown(String)
 }
 pub fn MoonProxyError::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SemanticCacheEntry {
+  normalized_key : String
+  model : String
+  data_version : String
+  response_body : String
+  created_at_ms : Int64
+  ttl_ms : Int64
+}
+
+pub struct SemanticResponseCache {
+  entries : Map[String, SemanticCacheEntry]
+  mut hits : Int32
+  mut misses : Int32
+  mut invalidations : Int32
+}
+pub fn SemanticResponseCache::get(Self, String, String, String, String, now_ms~ : Int64) -> String?
+pub fn SemanticResponseCache::new() -> Self
+pub fn SemanticResponseCache::put(Self, String, String, String, String, String, now_ms~ : Int64, ttl_ms? : Int64) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TaskBudgetPolicy {
+  min_quality_score : Double
+  max_p95_latency_ms : Int32
+  max_task_cost_usd : Double
+  spent_usd : Double
+  estimated_input_tokens : Int32
+  estimated_output_tokens : Int32
+}
 
 pub struct TokenUsage {
   input_tokens : Int32
