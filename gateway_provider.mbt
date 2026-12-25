@@ -209,13 +209,13 @@ fn ProxyService::activate_next_provider_after_upstream_status(
   }
   if moon_upstream_status_retryable(status_code) {
     usage.record_provider_result(self, false)
-    usage.set_last_error("upstream_error")
+    usage.set_last_error("upstream_error: HTTP \{status_code}")
     self.activate_first_available_provider_excluding(
       usage, app_type, providers, attempted_provider_ids,
     )
   } else {
     usage.release_provider_permit_neutral(self)
-    usage.set_last_error("upstream_error")
+    usage.set_last_error("upstream_error: HTTP \{status_code}")
     None
   }
 }

@@ -494,7 +494,7 @@ fn TrafficStats::record_upstream_error_status(
   self.upstream_errors += 1
   self.failed_responses += 1
   self.response_bytes += response_bytes
-  self.last_error = Some("upstream_error")
+  self.last_error = Some("upstream_error: HTTP \{status_code}")
   self.record_completed_request(
     context,
     status_code,
