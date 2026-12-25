@@ -106,7 +106,7 @@ pub fn sha256_hex_string(text : String) -> String {
 /// Scrub bearer tokens, common provider API keys, and email addresses before
 /// persisting any trace span to disk.
 pub fn redact_trace_secrets(text : String) -> String {
-  let prefixes = ["sk-", "ghp_", "gho_", "xoxb-", "Bearer ", "bearer "]
+  let prefixes = ["sk-", "lnx_", "ghp_", "gho_", "xoxb-", "Bearer ", "bearer "]
   let mut out = text
   for prefix in prefixes {
     out = redact_prefixed_tokens(out, prefix)
