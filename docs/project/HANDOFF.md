@@ -1107,3 +1107,19 @@ existing warnings, interfaces unchanged. Installed UI-only resources, relaunched
 MoonDesk and verified strict signatures on macOS 15.7.3. No inference, auth,
 quota, trust or provider change. See sibling HANDOFF for exact ownership,
 rollback paths and screenshots. No commit/push/release requested here.
+
+## 2026-12-26 · Shared Codex CLI renewal
+
+The saved (15723) and desktop (15724) LaunchAgents use
+`moongate-codex-sync-20261226` with `MOONGATE_FOLLOW_CODEX_CLI=1` and high
+reasoning. Both returned complete Sol streams. A healthy catalog previously
+coexisted with 401 responses because an existing local cache won over a
+newer CLI login. The opt-in client checks the CLI snapshot within 180 seconds
+of bearer expiry and prefers a later, unexpired credential only for the same
+account, issuer and subject. This is a local selection hint. The upstream
+authenticates the request. No refresh-token rotation or stream replay occurs.
+A stale CLI login still needs renewal. Backups of the managed plists are
+under ~/Library/Application Support/Vectie/MoonGate/ with suffix
+`.before-sync-20261226.plist`. Verify ProgramArguments[1] is start when
+changing the executable. An array edit with plutil inserted a second path
+during installation. PlistBuddy Set retained the correct argument list.

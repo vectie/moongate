@@ -47,6 +47,7 @@ pub(all) struct Credentials {
   refreshToken : String
   accountId : String
 }
+pub async fn Credentials::for_cli_request(Self, Int64) -> Self
 pub fn Credentials::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Credentials::to_json(Self) -> @json.Json
 pub fn Credentials::to_repr(Self) -> @debug.Repr

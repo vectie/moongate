@@ -131,7 +131,7 @@ pub async fn save_credentials(credentials : Credentials) -> Unit raise Error {
 }
 
 ///|
-async fn try_load_from_codex() -> Credentials? {
+async fn cli_snapshot() -> Credentials? {
   try {
     let codex_path = get_codex_auth_path()
     if !@fsx.exists_as_file(codex_path) {
@@ -163,12 +163,68 @@ async fn try_load_from_codex() -> Credentials? {
       refreshToken: refresh_token,
       accountId: account_id,
     }
-    logger.info("Imported credentials from codex CLI")
-    save_credentials(credentials)
     Some(credentials)
   } catch {
     _ => None
   }
+}
+
+///|
+fn expiry_hint(token : String) -> Double? {
+  guard (parse_jwt(token) catch { _ => Json::null() })
+    is { "exp": Number(exp, ..), .. } else {
+    return None
+  }
+  Some(exp)
+}
+
+///|
+fn same_principal(old : Credentials, fresh : Credentials) -> Bool {
+  guard !old.accountId.is_empty() &&
+    old.accountId == fresh.accountId &&
+    (parse_jwt(old.idToken) catch { _ => Json::null() })
+    is { "iss": String(issuer), "sub": String(subject), .. } &&
+    (parse_jwt(fresh.idToken) catch { _ => Json::null() })
+    is { "iss": String(next_issuer), "sub": String(next_subject), .. } else {
+    return false
+  }
+  !issuer.is_empty() &&
+  !subject.is_empty() &&
+  issuer == next_issuer &&
+  subject == next_subject
+}
+
+///|
+/// Use the CLI's already renewed access token only for the same signed-in
+/// identity. Expiration is a cache hint. The upstream still authenticates
+/// the request. Never rotate the CLI refresh token or retry a streamed job.
+///
+/// ```mbt check
+/// async test {
+///   let c : @codex.Credentials = {
+///     idToken: "",
+///     accessToken: "opaque",
+///     refreshToken: "",
+///     accountId: "",
+///   }
+///   assert_eq(c.for_cli_request(0L).accessToken, "opaque")
+/// }
+/// ```
+pub async fn Credentials::for_cli_request(
+  self : Credentials,
+  now_s : Int64,
+) -> Credentials {
+  let now = now_s.to_double()
+  guard expiry_hint(self.accessToken) is Some(old) &&
+    old <= now + 180 &&
+    cli_snapshot() is Some(next) &&
+    expiry_hint(next.accessToken) is Some(exp) &&
+    exp > now &&
+    exp > old &&
+    same_principal(self, next) else {
+    return self
+  }
+  next
 }
 
 ///|
@@ -179,7 +235,9 @@ pub async fn load_credentials() -> Credentials raise Error {
     return @json.from_json(@json.parse(content))
   }
   // Try to import from codex CLI
-  if try_load_from_codex() is Some(credentials) {
+  if cli_snapshot() is Some(credentials) {
+    save_credentials(credentials)
+    logger.info("Imported credentials from codex CLI")
     return credentials
   }
   raise ParseError("Credentials file not found")

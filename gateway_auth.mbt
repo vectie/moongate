@@ -49,10 +49,20 @@ async fn AuthService::codex_client(
   accept~ : String,
   session_id~ : String? = None,
 ) -> @http.Client {
-  let _ = self
+  let active = if @env.get_env_var("MOONGATE_FOLLOW_CODEX_CLI") == Some("1") {
+    let candidate = creds.for_cli_request(moongate_epoch_ms() / 1000L)
+    if candidate.accessToken != creds.accessToken &&
+      self.credentials is Some(current) &&
+      current.accessToken == creds.accessToken {
+      self.credentials = Some(candidate)
+    }
+    candidate
+  } else {
+    creds
+  }
   Client(
     "https://chatgpt.com",
-    headers=to_ci_headers(codex_oauth_headers(creds, accept, session_id)),
+    headers=to_ci_headers(codex_oauth_headers(active, accept, session_id)),
   )
 }
 
