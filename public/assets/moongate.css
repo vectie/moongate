@@ -234,7 +234,8 @@ code,
   height: 32px;
   flex: 0 0 auto;
   border-radius: 9px;
-  object-fit: cover;
+  object-fit: contain;
+  background: #faf6ee;
 }
 
 .brand-copy strong,

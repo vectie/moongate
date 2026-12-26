@@ -1,3 +1,5 @@
+<img align="right" src="assets/moongate.svg" width="88" height="88" alt="MoonGate" />
+
 # MoonGate
 
 [English](README.md)
