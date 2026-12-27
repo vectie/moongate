@@ -1454,18 +1454,14 @@ async fn ProxyService::handle_non_streaming_request(
     "openai_responses",
   )
   logger.debug("Sending request to Codex API")
-  let client = @http.Client::Client(
-    "https://chatgpt.com",
-    headers=to_ci_headers(
-      codex_oauth_headers(creds, "application/json", session_id),
-    ),
-  )
+  let client = auth.codex_client(creds, accept="application/json", session_id~)
   defer client.close()
   let response = client.post("/backend-api/codex/responses", codex_request)
   if response.code != 200 {
     let error_body = client.read_all().text()
     logger.error("Codex API error: \{response.code} - \{error_body}")
-    if response.code == 401 {
+    if response.code == 401 &&
+      @env.get_env_var("MOONGATE_FOLLOW_CODEX_CLI") != Some("1") {
       logger.info("Attempting to refresh credentials")
       let refresh_result : Result[@codex.Credentials, Error] = moon_async_result(() => {
           @codex.refresh_and_save_credentials()
@@ -1992,18 +1988,14 @@ async fn ProxyService::handle_streaming_request(
     "openai_responses",
   )
   logger.debug("Sending streaming request to Codex API")
-  let client = @http.Client::Client(
-    "https://chatgpt.com",
-    headers=to_ci_headers(
-      codex_oauth_headers(creds, "text/event-stream", session_id),
-    ),
-  )
+  let client = auth.codex_client(creds, accept="text/event-stream", session_id~)
   defer client.close()
   let response = client.post("/backend-api/codex/responses", codex_request)
   if response.code != 200 {
     let error_body = client.read_all().text()
     logger.error("Codex API error: \{response.code} - \{error_body}")
-    if response.code == 401 {
+    if response.code == 401 &&
+      @env.get_env_var("MOONGATE_FOLLOW_CODEX_CLI") != Some("1") {
       logger.info("Attempting to refresh credentials")
       let refresh_result : Result[@codex.Credentials, Error] = moon_async_result(() => {
           @codex.refresh_and_save_credentials()
