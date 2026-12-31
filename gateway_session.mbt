@@ -55,7 +55,7 @@ fn extract_codex_session_id(
   headers : Map[String, String],
   body : Json,
 ) -> String? {
-  for name in ["session_id", "x-session-id"] {
+  for name in ["session_id", "x-session-id", "x-conversation-id"] {
     match headers.get(name) {
       Some(value) if value.length() > 20 => return Some("codex_\{value}")
       _ => ()
