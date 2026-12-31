@@ -341,6 +341,119 @@ async fn ProxyService::handle_models(
 }
 
 ///|
+
+///|
+fn openclaw_model_supports_image_by_name(model : String) -> Bool {
+  let lower = model.to_lower()
+  lower.contains("deepseek-v4") ||
+  lower.contains("qwen4") ||
+  lower.contains("qwen3.5") ||
+  lower.contains("qwen-vl") ||
+  lower.contains("gpt-6") ||
+  lower.contains("gpt-5") ||
+  lower.contains("gpt-4o") ||
+  lower.contains("gemini") ||
+  lower.contains("claude")
+}
+
+///|
+fn openclaw_enrich_catalog_modalities(catalog : Json) -> Json {
+  guard catalog is Object(root) && root.get("models") is Some(Array(models)) else {
+    return catalog
+  }
+  let enriched : Array[Json] = []
+  for item in models {
+    match item {
+      Object(fields) => {
+        let slug = match fields.get("slug") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        if openclaw_model_supports_image_by_name(slug) {
+          let updated : Map[String, Json] = Map([])
+          for k, v in fields {
+            updated[k] = v
+          }
+          updated["input_modalities"] = Json::array([
+            Json::string("text"),
+            Json::string("image"),
+          ])
+          enriched.push(Json::object(updated))
+        } else {
+          enriched.push(item)
+        }
+      }
+      _ => enriched.push(item)
+    }
+  }
+  let out : Map[String, Json] = Map([])
+  for k, v in root {
+    out[k] = v
+  }
+  out["models"] = Json::array(enriched)
+  Json::object(out)
+}
+
+///|
+fn openclaw_configured_models_catalog(provider : ProviderRouteTarget) -> Json? {
+  guard provider.settings_config is Some(Object(settings)) else { return None }
+  guard settings.get("modelCatalog") is Some(Object(catalog)) else {
+    return None
+  }
+  guard catalog.get("models") is Some(Array(entries)) && !entries.is_empty() else {
+    return None
+  }
+  let rows : Array[Json] = []
+  for entry in entries {
+    let (slug, explicit_modalities) = match entry {
+      String(s) if !s.trim().is_empty() => (s.trim().to_owned(), None)
+      Object(obj) => {
+        let id = match obj.get("id") {
+          Some(String(s)) if !s.trim().is_empty() => s.trim().to_owned()
+          _ =>
+            match obj.get("slug") {
+              Some(String(s)) if !s.trim().is_empty() => s.trim().to_owned()
+              _ => ""
+            }
+        }
+        let mods = match obj.get("input_modalities") {
+          Some(Array(arr)) if !arr.is_empty() => Some(arr)
+          _ => None
+        }
+        (id, mods)
+      }
+      _ => ("", None)
+    }
+    if slug.is_empty() {
+      continue
+    }
+    if @codex_config.model_catalog_json(slug)
+      is { "models": [Object(fields)], .. } {
+      let updated : Map[String, Json] = Map([])
+      for k, v in fields {
+        updated[k] = v
+      }
+      match explicit_modalities {
+        Some(arr) => updated["input_modalities"] = Json::array(arr)
+        None =>
+          if openclaw_model_supports_image_by_name(slug) {
+            updated["input_modalities"] = Json::array([
+              Json::string("text"),
+              Json::string("image"),
+            ])
+          }
+      }
+      rows.push(Json::object(updated))
+    }
+  }
+  if rows.is_empty() {
+    None
+  } else {
+    Some(Json::object({ "models": Json::array(rows) }))
+  }
+}
+
+///|
 async fn ProxyService::handle_models_for_app(
   self : ProxyService,
   w : @httpx.ResponseWriter,
@@ -351,7 +464,11 @@ async fn ProxyService::handle_models_for_app(
   let catalog = match provider {
     Some(p) if p.provider_type is Some("acp_text" | "acp") =>
       acp_text_provider_model_catalog(p)
-    Some(p) => google_provider_model_catalog(p, fallback_model)
+    Some(p) =>
+      match openclaw_configured_models_catalog(p) {
+        Some(configured) => Some(configured)
+        None => google_provider_model_catalog(p, fallback_model)
+      }
     None => None
   }
   let model = provider
@@ -359,20 +476,25 @@ async fn ProxyService::handle_models_for_app(
     .unwrap_or(fallback_model)
   w.header().set("Content-Type", "application/json")
   w.write_header(@status.Ok)
-  w.write(
-    (match catalog {
-      Some(catalog) => catalog
-      None if app_type == "openclaw" &&
-        provider is Some({ provider_type: Some("codex_oauth"), .. }) =>
+  let body = match catalog {
+    Some(catalog) => catalog
+    None if app_type == "openclaw" &&
+      provider is Some({ provider_type: Some("codex_oauth"), .. }) =>
+      openclaw_enrich_catalog_modalities(
         openclaw_task_catalog(
           model,
           @os.getenv("MOONGATE_OPENCLAW_CODEX_ROLES") catch {
             _ => None
           },
-        )
-      None => moon_models_endpoint_response_json(None, fallback_model=model)
-    }).stringify(),
-  )
+        ),
+      )
+    None if app_type == "openclaw" =>
+      openclaw_enrich_catalog_modalities(
+        moon_models_endpoint_response_json(None, fallback_model=model),
+      )
+    None => moon_models_endpoint_response_json(None, fallback_model=model)
+  }
+  w.write(body.stringify())
   w.flush()
 }
 
