@@ -2937,11 +2937,10 @@ async test "provider config endpoints are owned by proxy service" {
   assert_true(auth_source.contains("async fn AuthService::codex_client("))
   assert_false(misc_source.contains("async fn AuthService::codex_client("))
   assert_false(sources.contains("async fn Gateway::codex_client("))
-  let anthropic_source = @fs.read_file_to_string("gateway_claude_anthropic.mbt")
-  assert_true(anthropic_source.contains("auth.codex_client("))
-  assert_false(anthropic_source.contains("codex_oauth_headers("))
+  assert_true(claude_anthropic_source.contains("auth.codex_client("))
+  assert_false(claude_anthropic_source.contains("codex_oauth_headers("))
   assert_true(
-    anthropic_source.contains(
+    claude_anthropic_source.contains(
       "@env.get_env_var(\"MOONGATE_FOLLOW_CODEX_CLI\") != Some(\"1\")",
     ),
   )
